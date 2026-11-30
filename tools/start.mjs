@@ -2,10 +2,9 @@
 //   node tools/start.mjs           ゲームを開く
 //   node tools/start.mjs editor    エディターを開く
 // すでにサーバーが動いていれば、新しく立てずにブラウザだけ開く。
-import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { installIfNeeded } from './install-deps.mjs';
 import { PROJECT_ID_PATH, projectId } from './project-id.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -13,31 +12,10 @@ process.chdir(root);
 
 const page = process.argv[2] === 'editor' ? 'editor.html' : '';
 const FIRST_PORT = 5173;
-const stampFile = 'node_modules/.start-stamp';
 
 function fail(message) {
   console.error(`\n${message}`);
   process.exit(1);
-}
-
-// package.json か package-lock.json が前回の起動から変わったか（git pull の後など）
-function depsHash() {
-  const hash = createHash('sha1');
-  for (const file of ['package.json', 'package-lock.json']) {
-    if (existsSync(file)) hash.update(readFileSync(file));
-  }
-  return hash.digest('hex');
-}
-
-function installIfNeeded() {
-  const upToDate = existsSync('node_modules/vite') && existsSync(stampFile)
-    && readFileSync(stampFile, 'utf8') === depsHash();
-  if (upToDate) return;
-  console.log('必要なパッケージをインストールします（npm install）…\n');
-  // Windows の npm は .cmd なのでシェル経由で呼ぶ
-  const result = spawnSync('npm install --no-save', { stdio: 'inherit', shell: true });
-  if (result.status !== 0) fail('npm install に失敗しました。上のメッセージを確認してください。');
-  writeFileSync(stampFile, depsHash());
 }
 
 // このフォルダのサーバーがもう動いていれば、その URL を返す
@@ -72,7 +50,7 @@ if (running) {
   console.log(`サーバーはもう動いています: ${running}${page}`);
   openBrowser(running + page);
 } else {
-  installIfNeeded();
+  if (!installIfNeeded()) fail('npm install に失敗しました。上のメッセージを確認してください。');
   const { createServer } = await import('vite');
   // host: true は npm run dev の --host と同じ（同じ Wi-Fi のスマホから開ける）
   const server = await createServer({ server: { host: true, port: FIRST_PORT } });

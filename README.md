@@ -177,6 +177,19 @@ public/packs/
 { "id": "my_game", "packs": ["base", "my_game"] }
 ```
 
+ゲームのリポジトリは、このリポジトリを clone し、リモート名を `upstream` に変えて作ります。
+
+```bash
+git clone <エンジンの URL> MyGame
+cd MyGame
+git remote rename origin upstream
+git remote set-url --push upstream DISABLED   # エンジン側へ誤って push しないように
+git remote add origin <ゲームの URL>
+git push -u origin main
+```
+
+エンジンの更新は、ゲーム側で作業をコミットしてから **`update-engine.bat`** をダブルクリックします（Windows 以外は `npm run update-engine`）。`upstream/main` を今のブランチにマージして、テスト・チェック・ビルドまで行います。push はしないので、結果を確かめてから `git push` してください。衝突や失敗の時は、直し方と取り消し方が表示されます。
+
 ### 別パックで上書きする
 
 `public/packs/my_mod/pack.json` を作り `index.json` の `packs` に足すと、同じ ID の定義を置き換えます。`"$patch": true` で一部だけ変えられます。

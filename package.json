@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host",
     "start": "node tools/start.mjs",
+    "update-engine": "node tools/update-engine.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "check": "node --experimental-strip-types --no-warnings tools/check-pack.ts",
