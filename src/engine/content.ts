@@ -8,6 +8,8 @@ import type {
    or merges into it when the entry has "$patch": true. Object files (rules, theme, text, vfx) are deep-merged. */
 
 export interface Content {
+  /** "id" in packs/index.json */
+  gameId: string;
   packs: PackManifest[];
   cards: Map<string, CardDef>;
   statuses: Map<string, StatusDef>;
@@ -45,17 +47,20 @@ export function deepMerge<T>(base: T, over: unknown): T {
   return out as T;
 }
 
+/** localStorage key: sites under one domain share storage, so each game keeps its own prefix */
+export const storageKey = (c: Content, name: string) => `${c.gameId}/${name}`;
+
 /** `only` replaces the pack order from index.json (the game passes ?packs=base,skin-demo) */
 export async function loadContent(root: string, read: ReadText, only?: string[]): Promise<Content> {
-  const idx = only?.length ? { packs: only } : JSON.parse(await read(`${root}/index.json`)) as { packs: string[] };
+  const idx = JSON.parse(await read(`${root}/index.json`)) as { id?: string; packs: string[] };
   const c: Content = {
-    packs: [], cards: new Map(), statuses: new Map(), relics: new Map(), enemies: new Map(),
+    gameId: idx.id || 'rlce', packs: [], cards: new Map(), statuses: new Map(), relics: new Map(), enemies: new Map(),
     encounters: new Map(), characters: new Map(), events: new Map(), potions: new Map(), styles: [],
     rules: {} as Rules, vfx: {}, theme: {} as Theme,
     text: { ui: {}, keywords: {}, effects: {}, intents: {}, nodes: {}, cardTypes: {}, rarities: {} },
     audio: { se: {}, bgm: {} }, plugins: [], layout: '', assets: new Map(),
   };
-  for (const packId of idx.packs) {
+  for (const packId of only?.length ? only : idx.packs) {
     const dir = `${root}/${packId}`;
     const man = JSON.parse(await read(`${dir}/pack.json`)) as PackManifest;
     c.packs.push(man);

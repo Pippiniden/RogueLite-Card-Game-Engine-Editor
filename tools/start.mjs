@@ -6,6 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { PROJECT_ID_PATH, projectId } from './project-id.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 process.chdir(root);
@@ -39,14 +40,13 @@ function installIfNeeded() {
   writeFileSync(stampFile, depsHash());
 }
 
-// このプロジェクトのサーバーがもう動いていれば、その URL を返す
+// このフォルダのサーバーがもう動いていれば、その URL を返す
 async function findRunningServer() {
   const found = await Promise.all([0, 1, 2, 3, 4].map(async (offset) => {
     const base = `http://localhost:${FIRST_PORT + offset}/`;
     try {
-      const response = await fetch(`${base}editor.html`, { signal: AbortSignal.timeout(1000) });
-      const html = await response.text();
-      return html.includes('RogueLite Card Game Engine') ? base : null;
+      const response = await fetch(new URL(PROJECT_ID_PATH, base), { signal: AbortSignal.timeout(1000) });
+      return await response.text() === projectId ? base : null;
     } catch {
       return null;
     }

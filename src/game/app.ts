@@ -1,4 +1,4 @@
-import type { Content } from '../engine/content.ts';
+import { storageKey, type Content } from '../engine/content.ts';
 import type { RunState, CardInst } from '../engine/types.ts';
 import type { Combat, CombatView } from '../engine/combat.ts';
 import { buildScreen, parseOn, type BuiltScreen, type Layout, type Node } from './layout.ts';
@@ -46,9 +46,6 @@ export interface UiState {
   /** the boss relic sheet is open */
   relicPick: boolean;
 }
-
-const SAVE_KEY = 'rlce/run-v1';
-export const LAYOUT_OVERRIDE_KEY = 'rlce/layout-override';
 
 export class App {
   content: Content;
@@ -229,15 +226,15 @@ export class App {
     if (!this.run) return;
     const t = JSON.stringify(this.run);
     if (this.embedded) { this.memorySave = t; return; }
-    try { localStorage.setItem(SAVE_KEY, t); } catch { /* storage may be unavailable */ }
+    try { localStorage.setItem(storageKey(this.content, 'run-v1'), t); } catch { /* storage may be unavailable */ }
   }
   loadSave(): RunState | null {
     try {
-      const t = this.embedded ? this.memorySave : localStorage.getItem(SAVE_KEY);
+      const t = this.embedded ? this.memorySave : localStorage.getItem(storageKey(this.content, 'run-v1'));
       if (!t) return null;
       const r = JSON.parse(t) as RunState;
       return r.v === 1 && r.phase !== 'won' && r.phase !== 'lost' && this.content.characters.has(r.char) ? r : null;
     } catch { return null; }
   }
-  clearSave() { this.memorySave = null; if (!this.embedded) try { localStorage.removeItem(SAVE_KEY); } catch { /* ignore */ } }
+  clearSave() { this.memorySave = null; if (!this.embedded) try { localStorage.removeItem(storageKey(this.content, 'run-v1')); } catch { /* ignore */ } }
 }

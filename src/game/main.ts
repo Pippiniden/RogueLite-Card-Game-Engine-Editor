@@ -1,13 +1,13 @@
 import './cards.css';
 import './style.css';
 import './run-screens.ts'; // shop / event / deck-pick widgets and actions
-import { loadContent, type Content } from '../engine/content.ts';
+import { loadContent, storageKey, type Content } from '../engine/content.ts';
 import { loadPlugins } from '../engine/plugins.ts';
 import { newRun, startAct } from '../engine/run.ts';
 import { makeShop, startEvent, givePotion } from '../engine/run-effects.ts';
 import { Rng } from '../engine/rng.ts';
 import { parseLayoutText } from './layout.ts';
-import { App, LAYOUT_OVERRIDE_KEY } from './app.ts';
+import { App } from './app.ts';
 import { installDevPanel } from './dev.ts';
 import { installSkins } from './skins.ts';
 import { registerFx } from './vfx.ts';
@@ -97,7 +97,7 @@ async function boot() {
 
   let layoutText = content.layout;
   let overridden = false;
-  if (!embedded) try { const o = localStorage.getItem(LAYOUT_OVERRIDE_KEY); if (o) { layoutText = o; overridden = true; } } catch { /* no storage */ }
+  if (!embedded) try { const o = localStorage.getItem(storageKey(content, 'layout-override')); if (o) { layoutText = o; overridden = true; } } catch { /* no storage */ }
   let { layout, errors } = parseLayoutText(layoutText);
   if (errors.length && overridden) {
     console.warn('上書きレイアウトにエラーがあるので、パックのレイアウトを使います', errors);

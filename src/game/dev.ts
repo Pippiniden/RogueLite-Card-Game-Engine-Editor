@@ -1,4 +1,5 @@
-import { App, LAYOUT_OVERRIDE_KEY } from './app.ts';
+import type { App } from './app.ts';
+import { storageKey } from '../engine/content.ts';
 import { parseLayoutText } from './layout.ts';
 import type { ScreenId } from './registry-names.ts';
 
@@ -29,7 +30,8 @@ export function installDevPanel(app: App, packLayout: string, overridden: boolea
   document.body.appendChild(panel);
   const ta = panel.querySelector<HTMLTextAreaElement>('#dev-text')!;
   const msg = panel.querySelector<HTMLElement>('#dev-msg')!;
-  const current = () => { try { return localStorage.getItem(LAYOUT_OVERRIDE_KEY) || packLayout; } catch { return packLayout; } };
+  const key = storageKey(app.content, 'layout-override');
+  const current = () => { try { return localStorage.getItem(key) || packLayout; } catch { return packLayout; } };
 
   btn.addEventListener('click', () => { ta.value = current(); msg.textContent = ''; panel.hidden = false; });
   panel.querySelector('#dev-close')!.addEventListener('click', () => { panel.hidden = true; });
@@ -40,14 +42,14 @@ export function installDevPanel(app: App, packLayout: string, overridden: boolea
   panel.querySelector('#dev-apply')!.addEventListener('click', () => {
     const { layout, errors } = parseLayoutText(ta.value);
     if (errors.length) { msg.textContent = '読み込めません:\n' + errors.slice(0, 6).join('\n'); return; }
-    try { localStorage.setItem(LAYOUT_OVERRIDE_KEY, ta.value); } catch { /* keep it for this session only */ }
+    try { localStorage.setItem(key, ta.value); } catch { /* keep it for this session only */ }
     app.layout = layout;
     btn.textContent = '配置（上書き中）';
     panel.hidden = true;
     app.go((app.screen?.id ?? 'TITLE') as ScreenId);
   });
   panel.querySelector('#dev-reset')!.addEventListener('click', () => {
-    try { localStorage.removeItem(LAYOUT_OVERRIDE_KEY); } catch { /* ignore */ }
+    try { localStorage.removeItem(key); } catch { /* ignore */ }
     app.layout = parseLayoutText(packLayout).layout;
     btn.textContent = '配置';
     panel.hidden = true;

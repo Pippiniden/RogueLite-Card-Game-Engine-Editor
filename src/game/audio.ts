@@ -1,9 +1,7 @@
-import type { Content } from '../engine/content.ts';
+import { storageKey, type Content } from '../engine/content.ts';
 
 /* ===== Sound: sound effects by moment name, music by screen (audio.json).
    A moment or track without a file is simply silent. Browsers only allow sound after the first tap. */
-
-const MUTE_KEY = 'rlce/muted';
 
 export class Sound {
   private c: Content;
@@ -17,7 +15,7 @@ export class Sound {
 
   constructor(c: Content) {
     this.c = c;
-    let m = false; try { m = localStorage.getItem(MUTE_KEY) === '1'; } catch { /* no storage */ }
+    let m = false; try { m = localStorage.getItem(storageKey(c, 'muted')) === '1'; } catch { /* no storage */ }
     this.muted = m;
     const unlock = () => { this.ensure(); if (this.wanted) this.bgm(this.wanted, true); };
     addEventListener('pointerdown', unlock, { once: true });
@@ -82,7 +80,7 @@ export class Sound {
 
   toggle() {
     this.muted = !this.muted;
-    try { localStorage.setItem(MUTE_KEY, this.muted ? '1' : '0'); } catch { /* ignore */ }
+    try { localStorage.setItem(storageKey(this.c, 'muted'), this.muted ? '1' : '0'); } catch { /* ignore */ }
     if (this.muted) { this.stopBgm(); this.bgmKey = ''; } else { this.ensure(); this.bgm(this.wanted, true); }
   }
 }

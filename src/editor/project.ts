@@ -44,7 +44,7 @@ export class Project {
   dirty = new Set<string>();
   deleted = new Set<string>();
   source: Source = { kind: 'new', label: '' };
-  index: { packs: string[] } = { packs: [] };
+  index: { id?: string; packs: string[] } = { packs: [] };
   packs = new Map<string, PackModel>();
   active = '';
   private listeners = new Set<() => void>();
