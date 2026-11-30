@@ -13,6 +13,15 @@ Slay the Spire 型のデッキ構築ローグライトを、**データとアセ
 
 ## 動かす
 
+Windows なら、ダブルクリックするだけで起動できます（初回と依存の更新時は `npm install` も自動）。
+
+- `start-game.bat` … ゲームを開く
+- `start-editor.bat` … エディターを開く
+
+サーバーがもう動いていればブラウザを開くだけです。止めるには起動時に出たウィンドウを閉じます。Windows 以外は `npm start`（エディターは `npm start -- editor`）。
+
+手で動かす場合:
+
 ```bash
 npm install
 npm run dev      # ゲーム http://localhost:5173/  エディター http://localhost:5173/editor.html
