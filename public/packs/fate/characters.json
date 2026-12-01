@@ -1,0 +1,22 @@
+[
+  {
+    "id": "aethelstan",
+    "name": "エゼルスタン",
+    "title": "セイバー／全イングランド王",
+    "intro": "七王国の力を束ねる統一王。光の剣と七つの紋章で戦う。「共に平和の為に戦えること、心より喜ばしく思っています」",
+    "hp": 75,
+    "gold": 99,
+    "energy": 3,
+    "draw": 5,
+    "deck": ["ae_strike", "ae_strike", "ae_strike", "ae_strike", "ae_defend", "ae_defend", "ae_defend", "ae_defend", "ae_seax", "ae_decree"],
+    "relics": ["heptarchy_crown"],
+    "portrait": {
+      "normal": "portrait.aethelstan.normal",
+      "hurt": "portrait.aethelstan.hurt",
+      "pinch": "portrait.aethelstan.pinch",
+      "happy": "portrait.aethelstan.happy"
+    },
+    "cardPools": ["aethelstan", "colorless"],
+    "color": "#3b5bb5"
+  }
+]

@@ -1,0 +1,7 @@
+[
+  {"id": "heptarchy_crown", "name": "七王国の王冠", "icon": "relic.heptarchy_crown", "rarity": "starter", "pools": ["aethelstan"], "desc": "戦闘開始時、エセックスのサクスを1つ招来する", "triggers": [{"on": "battleStart", "effects": [{"op": "channelKingdom", "kingdom": "essex", "count": 1}]}]},
+  {"id": "aldhelm_scabbard", "name": "聖アルドヘルムの鞘", "icon": "relic.aldhelm_scabbard", "rarity": "common", "pools": ["aethelstan"], "desc": "戦闘開始時、光の剣を2枚手札に加える", "triggers": [{"on": "battleStart", "effects": [{"op": "addCard", "card": "light_sword", "pile": "hand", "count": 2}]}]},
+  {"id": "wessex_dragon_banner", "name": "ウェセックスの竜旗", "icon": "relic.wessex_dragon_banner", "rarity": "uncommon", "pools": ["aethelstan"], "desc": "戦闘開始時、ウェセックスの竜を1つ招来する", "triggers": [{"on": "battleStart", "effects": [{"op": "channelKingdom", "kingdom": "wessex", "count": 1}]}]},
+  {"id": "alfred_jewel", "name": "アルフレッドの宝珠", "icon": "relic.alfred_jewel", "rarity": "rare", "pools": ["aethelstan"], "desc": "戦闘開始時、紋章の枠が1つ増え、王威を1得る", "triggers": [{"on": "battleStart", "effects": [{"op": "addKingdomSlots", "count": 1}, {"op": "applyStatus", "status": "royal_authority", "stacks": 1}]}]},
+  {"id": "throne_of_england", "name": "全イングランドの玉座", "icon": "relic.throne_of_england", "rarity": "boss", "pools": ["aethelstan"], "desc": "毎ターンのエネルギー+1。戦闘開始時、紋章の枠が1つ減る。", "modifiers": [{"stat": "energyPerTurn", "op": "add", "value": 1}], "triggers": [{"on": "battleStart", "effects": [{"op": "addKingdomSlots", "count": -1}]}]}
+]

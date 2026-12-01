@@ -1,0 +1,19 @@
+{
+  "$comment": "fate パックの画像。差し替えは右側のパスを変えるだけ（PNG/WebP/SVG）",
+  "portrait.aethelstan.normal": "portrait/aethelstan_normal.svg",
+  "portrait.aethelstan.hurt": "portrait/aethelstan_hurt.svg",
+  "portrait.aethelstan.pinch": "portrait/aethelstan_pinch.svg",
+  "portrait.aethelstan.happy": "portrait/aethelstan_happy.svg",
+  "status.royal_authority": "icon/status_royal_authority.svg",
+  "status.authority_wane": "icon/status_authority_wane.svg",
+  "status.faith_protection": "icon/status_faith_protection.svg",
+  "status.sword_forge": "icon/status_sword_forge.svg",
+  "status.sword_return": "icon/status_sword_return.svg",
+  "status.all_england": "icon/status_all_england.svg",
+  "status.lion_crest": "icon/status_lion_crest.svg",
+  "relic.heptarchy_crown": "icon/relic_heptarchy_crown.svg",
+  "relic.aldhelm_scabbard": "icon/relic_aldhelm_scabbard.svg",
+  "relic.wessex_dragon_banner": "icon/relic_wessex_dragon_banner.svg",
+  "relic.alfred_jewel": "icon/relic_alfred_jewel.svg",
+  "relic.throne_of_england": "icon/relic_throne_of_england.svg"
+}

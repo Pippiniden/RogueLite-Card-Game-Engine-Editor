@@ -1,0 +1,19 @@
+{
+  "id": "fate",
+  "name": "Fate 二次創作パック",
+  "version": "0.1.0",
+  "files": {
+    "cards": "cards.json",
+    "statuses": "statuses.json",
+    "relics": "relics.json",
+    "characters": "characters.json"
+  },
+  "layout": "layout.qlayout",
+  "assets": "assets/manifest.json",
+  "plugins": [
+    "plugins/kingdoms.js"
+  ],
+  "styles": [
+    "styles/kingdoms.css"
+  ]
+}

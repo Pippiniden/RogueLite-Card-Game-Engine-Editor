@@ -1,0 +1,16 @@
+[
+  {"id": "kingdom_engine", "name": "七王国の紋章", "kind": "buff", "stacking": "counter", "flags": ["hidden"], "desc": "紋章の常時効果を働かせる（内部用）", "triggers": [
+    {"on": "turnStart", "effects": [{"op": "kingdomPassive", "phase": "turnStart"}]},
+    {"on": "turnEnd", "effects": [{"op": "kingdomPassive", "phase": "turnEnd"}]}
+  ]},
+  {"id": "kingdom_count", "name": "紋章の数", "kind": "buff", "stacking": "intensity", "flags": ["hidden"], "desc": "並んでいる紋章の数（式では self.kingdom_count）"},
+  {"id": "kingdom_kinds", "name": "紋章の種類", "kind": "buff", "stacking": "intensity", "flags": ["hidden"], "desc": "並んでいる紋章の種類の数（式では self.kingdom_kinds）"},
+  {"id": "kingdom_slots", "name": "紋章の枠", "kind": "buff", "stacking": "intensity", "flags": ["hidden"], "desc": "紋章の枠の数（式では self.kingdom_slots）"},
+  {"id": "royal_authority", "name": "王威", "icon": "status.royal_authority", "kind": "buff", "stacking": "intensity", "allowNegative": true, "desc": "竜・サクス・燕・聖旗の紋章の数値が{stacks}増える（マイナスなら減る）"},
+  {"id": "authority_wane", "name": "王威の陰り", "icon": "status.authority_wane", "kind": "debuff", "stacking": "intensity", "desc": "ターン開始時に王威を{stacks}失う", "triggers": [{"on": "turnStart", "effects": [{"op": "applyStatus", "status": "royal_authority", "stacks": "-stacks", "to": "self"}]}]},
+  {"id": "faith_protection", "name": "信仰の加護", "icon": "status.faith_protection", "kind": "buff", "stacking": "intensity", "desc": "ターン開始時、いちばん古い紋章の常時効果をさらに{stacks}回働かせる", "triggers": [{"on": "turnStart", "effects": [{"op": "kingdomPassive", "which": "first", "times": "stacks"}]}]},
+  {"id": "sword_forge", "name": "無尽の剣製", "icon": "status.sword_forge", "kind": "buff", "stacking": "intensity", "desc": "ターン開始時に光の剣を{stacks}枚手札に加える", "triggers": [{"on": "turnStart", "effects": [{"op": "addCard", "card": "light_sword", "pile": "hand", "count": "stacks"}]}]},
+  {"id": "sword_return", "name": "剣の還元", "icon": "status.sword_return", "kind": "buff", "stacking": "intensity", "desc": "カードが廃棄されるたびにブロックを{stacks}得る", "triggers": [{"on": "cardExhausted", "effects": [{"op": "block", "amount": "stacks", "raw": true, "to": "self"}]}]},
+  {"id": "all_england", "name": "全イングランド王", "icon": "status.all_england", "kind": "buff", "stacking": "intensity", "desc": "ターン開始時にランダムな紋章を{stacks}つ招来する", "triggers": [{"on": "turnStart", "effects": [{"op": "channelKingdom", "kingdom": "random", "count": "stacks"}]}]},
+  {"id": "lion_crest", "name": "獅子の紋章", "icon": "status.lion_crest", "kind": "buff", "stacking": "intensity", "desc": "ターン終了時、紋章が3つ以上並んでいればブロックを{stacks}得る", "triggers": [{"on": "turnEnd", "when": "self.kingdom_count >= 3", "effects": [{"op": "block", "amount": "stacks", "raw": true, "to": "self"}]}]}
+]
