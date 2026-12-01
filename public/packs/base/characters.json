@@ -1,7 +1,7 @@
 [
   {
-    "id": "rio",
-    "name": "リオ",
+    "id": "warrior",
+    "name": "ウォーリアー",
     "title": "灯火の剣士",
     "intro": "古いランタンを腰に下げた、地下回廊の案内人。",
     "hp": 72,
@@ -24,15 +24,126 @@
       "old_lantern"
     ],
     "portrait": {
-      "normal": "portrait.rio.normal",
-      "hurt": "portrait.rio.hurt",
-      "pinch": "portrait.rio.pinch",
-      "happy": "portrait.rio.happy"
+      "normal": "portrait.warrior.normal",
+      "hurt": "portrait.warrior.hurt",
+      "pinch": "portrait.warrior.pinch",
+      "happy": "portrait.warrior.happy"
     },
     "cardPools": [
-      "hero",
+      "warrior",
       "colorless"
     ],
     "color": "#e8913a"
+  },
+  {
+    "id": "thief",
+    "name": "シーフ",
+    "title": "影の短剣使い",
+    "intro": "毒と投げナイフで、正面から戦わずに仕留める盗賊。",
+    "hp": 66,
+    "gold": 99,
+    "energy": 3,
+    "draw": 5,
+    "deck": [
+      "strike",
+      "strike",
+      "strike",
+      "strike",
+      "strike",
+      "defend",
+      "defend",
+      "defend",
+      "defend",
+      "defend",
+      "trip",
+      "brace"
+    ],
+    "relics": [
+      "thief_gloves"
+    ],
+    "portrait": {
+      "normal": "portrait.thief.normal",
+      "hurt": "portrait.thief.hurt",
+      "pinch": "portrait.thief.pinch",
+      "happy": "portrait.thief.happy"
+    },
+    "cardPools": [
+      "thief",
+      "colorless"
+    ],
+    "color": "#5fae6e"
+  },
+  {
+    "id": "monk",
+    "name": "モンク",
+    "title": "構えの修行僧",
+    "intro": "怒りと静けさを行き来し、祈りを力に変える拳法家。",
+    "hp": 72,
+    "gold": 99,
+    "energy": 3,
+    "draw": 5,
+    "deck": [
+      "strike",
+      "strike",
+      "strike",
+      "strike",
+      "defend",
+      "defend",
+      "defend",
+      "defend",
+      "erupt",
+      "still_mind"
+    ],
+    "relics": [
+      "prayer_beads"
+    ],
+    "portrait": {
+      "normal": "portrait.monk.normal",
+      "hurt": "portrait.monk.hurt",
+      "pinch": "portrait.monk.pinch",
+      "happy": "portrait.monk.happy"
+    },
+    "cardPools": [
+      "monk",
+      "colorless"
+    ],
+    "color": "#8a6fd1"
+  },
+  {
+    "id": "mercenary",
+    "name": "マーシナリー",
+    "title": "機巧の傭兵",
+    "intro": "背負った機巧炉で魔力のオーブを生み出し、戦場を制する雇われ兵。",
+    "hp": 75,
+    "gold": 99,
+    "energy": 3,
+    "draw": 5,
+    "orbSlots": 3,
+    "deck": [
+      "strike",
+      "strike",
+      "strike",
+      "strike",
+      "defend",
+      "defend",
+      "defend",
+      "defend",
+      "zap",
+      "dual_cast"
+    ],
+    "relics": [
+      "storage_cell"
+    ],
+    "portrait": {
+      "normal": "portrait.mercenary.normal",
+      "hurt": "portrait.mercenary.hurt",
+      "pinch": "portrait.mercenary.pinch",
+      "happy": "portrait.mercenary.happy"
+    },
+    "cardPools": [
+      "mercenary",
+      "colorless"
+    ],
+    "color": "#6fb8ff"
   }
 ]

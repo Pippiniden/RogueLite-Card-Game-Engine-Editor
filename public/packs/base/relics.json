@@ -15,5 +15,8 @@
   {"id":"heavy_crown","name":"重い王冠","icon":"relic.crown","rarity":"boss","desc":"毎ターンのエネルギー+1。毎ターン引くカードが1枚減る。","modifiers":[{"stat":"energyPerTurn","op":"add","value":1},{"stat":"drawPerTurn","op":"add","value":-1}]},
   {"id":"star_chart","name":"星図","icon":"relic.astrolabe","rarity":"boss","desc":"拾った時、デッキのカードを3枚選んで別のカードに変える。","onPickup":[{"op":"transformCards","count":3}]},
   {"id":"potion_belt","name":"薬帯","icon":"relic.belt","rarity":"common","desc":"ポーションを入れられる枠が2つ増える。","onPickup":[{"op":"addPotionSlots","count":2}]},
-  {"id":"apothecary_spoon","name":"薬師の匙","icon":"relic.vial","rarity":"uncommon","desc":"ポーションを使うたびにHPを5回復する。","triggers":[{"on":"potionUsed","effects":[{"op":"heal","amount":5}]}]}
+  {"id":"apothecary_spoon","name":"薬師の匙","icon":"relic.vial","rarity":"uncommon","desc":"ポーションを使うたびにHPを5回復する。","triggers":[{"on":"potionUsed","effects":[{"op":"heal","amount":5}]}]},
+  {"id":"thief_gloves","name":"盗賊の手袋","icon":"relic.ring","rarity":"starter","desc":"戦闘開始時にカードを2枚引く","triggers":[{"on":"battleStart","effects":[{"op":"draw","count":2}]}]},
+  {"id":"prayer_beads","name":"祈りの数珠","icon":"relic.astrolabe","rarity":"starter","desc":"戦闘開始時に「奇跡」を手札に加える。戦闘に勝つとHPを4回復する","triggers":[{"on":"battleStart","effects":[{"op":"addCard","card":"miracle","pile":"hand"}]},{"on":"battleEnd","effects":[{"op":"heal","amount":4}]}]},
+  {"id":"storage_cell","name":"蓄電池","icon":"relic.core","rarity":"starter","desc":"戦闘開始時に雷のオーブを1個生成する","triggers":[{"on":"battleStart","effects":[{"op":"channel","orb":"spark"}]}]}
 ]

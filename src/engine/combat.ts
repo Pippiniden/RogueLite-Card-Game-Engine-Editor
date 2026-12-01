@@ -1,6 +1,6 @@
 import type { Content } from './content.ts';
 import { cardView } from './content.ts';
-import type { CardDef, CardInst, Combatant, CombatEvent, Effect, StatName, TargetSel, Trigger, EventName, Intent } from './types.ts';
+import type { CardDef, CardInst, Combatant, CombatEvent, Effect, StatName, TargetSel, Trigger, EventName, Intent, OrbInst } from './types.ts';
 import { Rng } from './rng.ts';
 import { evalNum, evalCond } from './expr.ts';
 import { EFFECTS, type EffectCtx, type ChoiceReq } from './effects.ts';
@@ -32,12 +32,18 @@ export interface CombatView {
   /** the player must pick cards before anything else happens */
   choice?: ChoiceReq;
   potions: (string | null)[];
+  /** the player's orbs, oldest (next to be evoked) first */
+  orbs: OrbInst[];
+  orbSlots: number;
 }
 export interface Frame { events: CombatEvent[]; view: CombatView }
 export interface IntentInfo { intent: Intent; name: string; damage?: number; times?: number }
 
 type Gen = Generator<ChoiceReq, void, CardInst[]>;
-interface FireExtra { other?: Combatant; amount?: number; blocked?: number; card?: CardInst; cardDef?: CardDef }
+interface FireExtra { other?: Combatant; amount?: number; blocked?: number; card?: CardInst; cardDef?: CardDef; orb?: OrbInst }
+
+/** most orb slots a player can have */
+const MAX_ORB_SLOTS = 10;
 
 const MAX_DEPTH = 24;
 
@@ -54,6 +60,9 @@ export class Combat {
   exhaustPile: CardInst[] = [];
   /** potion belt; written back to the run when the fight ends */
   potions: (string | null)[] = [];
+  /** orbs held, oldest first; a new orb with full slots evokes orbs[0] */
+  orbs: OrbInst[] = [];
+  orbSlots: number;
   energy = 0;
   maxEnergy: number;
   drawPerTurn: number;
@@ -80,6 +89,7 @@ export class Combat {
     this.player = { uid: 1, side: 'player', def: s.charId, name: ch.name, hp: s.hp, maxHp: s.maxHp, block: 0, statuses: {}, alive: true, hpLostThisTurn: 0 };
     this.maxEnergy = ch.energy;
     this.drawPerTurn = ch.draw;
+    this.orbSlots = Math.max(0, Math.min(MAX_ORB_SLOTS, ch.orbSlots ?? 0));
     this.relics = [...s.relics];
     this.potions = [...(s.potions ?? [])];
     s.enemies.forEach((id, i) => {
@@ -234,7 +244,7 @@ export class Combat {
     return JSON.parse(JSON.stringify({
       turn: this.turn, energy: this.energy, maxEnergy: this.maxEnergy, player: this.player, enemies: this.enemies,
       hand: this.hand, draw: this.drawPile, discard: this.discard, exhaust: this.exhaustPile, phase: this.phase,
-      choice: this.pending?.req, potions: this.potions,
+      choice: this.pending?.req, potions: this.potions, orbs: this.orbs, orbSlots: this.orbSlots,
     }));
   }
 
@@ -255,7 +265,7 @@ export class Combat {
   previewBlock(base: number): number { return this.calcBlock(this.player, base); }
 
   /** variables available to expressions in effects, conditions and modifiers */
-  exprVars(ctx: Pick<EffectCtx, 'source' | 'target' | 'vars' | 'card' | 'cardDef'>): Record<string, number> {
+  exprVars(ctx: Pick<EffectCtx, 'source' | 'target' | 'vars' | 'card' | 'cardDef' | 'orb'>): Record<string, number> {
     const v: Record<string, number> = {
       ...ctx.vars,
       turn: this.turn, energy: this.energy,
@@ -279,7 +289,85 @@ export class Combat {
       v['card.upgraded'] = ctx.card.up ? 1 : 0;
       const cost = this.costOf(ctx.card); v['card.cost'] = typeof cost === 'number' ? cost : 0;
     }
+    // orbs: orbs.count / orbs.slots / orbs.empty / orbs.unique / orbs.<orb id>; inside an orb's effects orb.<var> and orb.index
+    v['orbs.count'] = this.orbs.length; v['orbs.slots'] = this.orbSlots; v['orbs.empty'] = Math.max(0, this.orbSlots - this.orbs.length);
+    v['orbs.unique'] = new Set(this.orbs.map(o => o.id)).size;
+    for (const id of this.content.orbs.keys()) v[`orbs.${id}`] = this.orbs.filter(o => o.id === id).length;
+    if (ctx.orb) {
+      for (const [k, n] of Object.entries(this.orbVars(ctx.orb))) v[`orb.${k}`] = n;
+      v['orb.index'] = this.orbs.indexOf(ctx.orb);
+    }
     return v;
+  }
+
+  /* ===== orbs ===== */
+
+  /** the orb's variables: its definition's starting values with this orb's changes */
+  orbVars(o: OrbInst): Record<string, number> { return { ...(this.content.orbs.get(o.id)?.vars ?? {}), ...(o.vars ?? {}) }; }
+  /** an orb's description with its {keys} filled with the current values */
+  orbText(o: OrbInst): string {
+    const d = this.content.orbs.get(o.id); if (!d) return o.id;
+    const vars = this.exprVars({ source: this.player, vars: {}, orb: o });
+    return d.desc.replace(/\{(\w+)\}/g, (m, k) => d.descVars && k in d.descVars ? String(Math.floor(evalNum(d.descVars[k] as never, vars))) : m);
+  }
+  randomOrbId(): string {
+    const ids = [...this.content.orbs.values()].filter(d => !d.noRandom).map(d => d.id);
+    return ids.length ? this.rng.pick(ids) : '';
+  }
+  /** which orbs an effect means: first = oldest, last = newest, random, all (optionally only one kind) */
+  pickOrbs(which: string, count: number, kind: string, _ctx?: EffectCtx): OrbInst[] {
+    const list = kind ? this.orbs.filter(o => o.id === kind) : [...this.orbs];
+    const n = Math.max(0, count);
+    if (which === 'all') return list;
+    if (which === 'last') return list.slice(Math.max(0, list.length - n)).reverse();
+    if (which === 'random') return this.rng.shuffle(list).slice(0, n);
+    return list.slice(0, n);
+  }
+  private orbCtx(o: OrbInst, ctx?: Partial<EffectCtx>): EffectCtx {
+    return { source: this.player, target: ctx?.target, vars: {}, canAsk: ctx?.canAsk, orb: o };
+  }
+  /** put a new orb in the slots; when they are full the oldest orb is evoked first */
+  *channelOrb(id: string, ctx?: Partial<EffectCtx>): Gen {
+    const d = this.content.orbs.get(id);
+    if (!d || this.orbSlots <= 0 || this.over) return;
+    if (this.orbs.length >= this.orbSlots) yield* this.evokeOrb(this.orbs[0], 1, ctx);
+    if (this.over || this.orbs.length >= this.orbSlots) return;
+    const o: OrbInst = { uid: this.uidSeq++, id, ...(d.vars ? { vars: { ...d.vars } } : {}) };
+    this.orbs.push(o);
+    this.emit({ t: 'orb', action: 'channel', orb: id, uid: o.uid });
+    this.fire('orbChanneled', this.player, { orb: o });
+  }
+  /** take the orb out of its slot and run its evoke effects `times` times */
+  *evokeOrb(o: OrbInst, times = 1, ctx?: Partial<EffectCtx>): Gen {
+    const i = this.orbs.indexOf(o); if (i < 0) return;
+    this.orbs.splice(i, 1);
+    this.emit({ t: 'orb', action: 'evoke', orb: o.id, uid: o.uid });
+    const d = this.content.orbs.get(o.id);
+    for (let k = 0; k < times && !this.over; k++) yield* this.runEffects(d?.evoke ?? [], this.orbCtx(o, ctx));
+    if (!this.over) this.fire('orbEvoked', this.player, { orb: o });
+  }
+  /** run the orb's passive effects once (also what happens on its passiveOn event) */
+  *orbPassive(o: OrbInst, ctx?: Partial<EffectCtx>): Gen {
+    if (!this.orbs.includes(o) || this.over) return;
+    const d = this.content.orbs.get(o.id);
+    if (!d?.passive?.length) return;
+    this.emit({ t: 'orb', action: 'passive', orb: o.id, uid: o.uid });
+    yield* this.runEffects(d.passive, this.orbCtx(o, ctx));
+  }
+  /** remove an orb without evoking it */
+  removeOrb(o: OrbInst) {
+    const i = this.orbs.indexOf(o); if (i < 0) return;
+    this.orbs.splice(i, 1);
+    this.emit({ t: 'orb', action: 'remove', orb: o.id, uid: o.uid });
+  }
+  /** gain or lose orb slots; orbs that no longer fit are removed (newest first) without evoking */
+  changeOrbSlots(n: number) {
+    this.orbSlots = Math.max(0, Math.min(MAX_ORB_SLOTS, this.orbSlots + n));
+    while (this.orbs.length > this.orbSlots) this.removeOrb(this.orbs[this.orbs.length - 1]);
+  }
+  addOrbVar(o: OrbInst, name: string, n: number) {
+    const v = (o.vars ??= {});
+    v[name] = (v[name] ?? this.content.orbs.get(o.id)?.vars?.[name] ?? 0) + n;
   }
 
   isDebuff(id: string, stacks: number): boolean {
@@ -579,14 +667,15 @@ export class Combat {
       if (!owner.alive && !(ev === 'death' && owner === subject)) continue;
       const rel = relation(owner);
       const ok = (tr: Trigger) => tr.on === ev && (tr.by ?? 'self') === rel || (tr.on === ev && tr.by === 'any');
-      const run = (key: string, tr: Trigger, vars: Record<string, number>, statusId?: string) => {
+      const run = (key: string, tr: Trigger, vars: Record<string, number>, statusId?: string, orb?: OrbInst) => {
         if (!ok(tr)) return;
         const type = x.cardDef?.type;
         if (tr.if?.cardType && tr.if.cardType !== type) return;
         if (tr.if?.cardTypeNot && tr.if.cardTypeNot === type) return;
         if (tr.if?.turn && tr.if.turn !== this.turn) return;
+        if (tr.if?.orb && tr.if.orb !== x.orb?.id) return;
         const target = rel === 'self' ? x.other ?? (owner.side === 'player' ? undefined : this.player) : subject;
-        const ctx: EffectCtx = { source: owner, target, vars: { ...vars, amount: x.amount ?? 0, blocked: x.blocked ?? 0 }, card: x.card, cardDef: x.cardDef, statusId };
+        const ctx: EffectCtx = { source: owner, target, vars: { ...vars, amount: x.amount ?? 0, blocked: x.blocked ?? 0 }, card: x.card, cardDef: x.cardDef, statusId, orb: orb ?? x.orb };
         if (tr.when && !evalCond(tr.when, this.exprVars(ctx))) return;
         if (tr.if?.every) {
           const n = (this.counters.get(key) || 0) + 1;
@@ -606,6 +695,13 @@ export class Combat {
             run(`relic:${r}:${i}`, tr, {});
             if (this.events.length > before) this.emit({ t: 'relic', relic: r });
           });
+        }
+        // orbs: the passive on its event (default turnEnd), then any extra triggers; an orb evoked meanwhile stops
+        for (const o of [...this.orbs]) {
+          const d = this.content.orbs.get(o.id);
+          if (!d || !this.orbs.includes(o)) continue;
+          if (rel === 'self' && ev === (d.passiveOn ?? 'turnEnd')) this.runSync(this.orbPassive(o, { target: x.other }));
+          d.triggers?.forEach((tr, i) => { if (this.orbs.includes(o)) run(`orb:${o.uid}:${i}`, tr, {}, undefined, o); });
         }
       }
     }

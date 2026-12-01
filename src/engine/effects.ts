@@ -1,4 +1,4 @@
-import type { Effect, Combatant, TargetSel, CardInst, CardDef } from './types.ts';
+import type { Effect, Combatant, TargetSel, CardInst, CardDef, OrbInst } from './types.ts';
 import type { Combat } from './combat.ts';
 import { evalNum, evalCond } from './expr.ts';
 
@@ -16,6 +16,7 @@ export type ParamType =
   | 'status' | 'card' | 'cardOrSelf'
   | 'target'
   | 'relic' | 'encounter' | 'page' | 'potion'   // run effects: relic id, encounter id, event page id, potion id
+  | 'orb'        // orb id
   | 'effects';   // nested effect list
 
 export interface ParamSpec {
@@ -46,6 +47,8 @@ export interface EffectCtx {
   statusId?: string;
   /** may this effect stop and ask the player to pick cards */
   canAsk?: boolean;
+  /** the orb whose passive / evoke / trigger is running (or that was just channeled / evoked) */
+  orb?: OrbInst;
 }
 
 export type EffectRun = (cb: Combat, ctx: EffectCtx, e: Effect, who: Combatant[]) => void | Generator<ChoiceReq, void, CardInst[]>;
@@ -53,7 +56,7 @@ export type EffectRun = (cb: Combat, ctx: EffectCtx, e: Effect, who: Combatant[]
 export interface EffectOp {
   label: string;
   /** groups the op in the editor's menu */
-  group: 'attack' | 'defense' | 'status' | 'cards' | 'resource' | 'flow' | 'run' | 'plugin';
+  group: 'attack' | 'defense' | 'status' | 'cards' | 'resource' | 'orb' | 'flow' | 'run' | 'plugin';
   params: Record<string, ParamSpec>;
   /** receiver when `to` is omitted (null = the op does not use a receiver) */
   defaultTo: TargetSel | null | ((e: Effect, cb: Combat) => TargetSel);
@@ -64,7 +67,8 @@ export interface EffectOp {
 
 const PILES: [string, string][] = [['hand', '手札'], ['draw', '山札'], ['discard', '捨て札'], ['exhaust', '廃棄']];
 const SELECT: [string, string][] = [['choose', 'プレイヤーが選ぶ'], ['random', 'ランダム'], ['top', '上から'], ['all', 'すべて']];
-const CARD_TYPES: [string, string][] = [['', 'どれでも'], ['attack', 'アタック'], ['skill', 'スキル'], ['power', 'パワー'], ['status', '状態異常'], ['curse', '呪い']];
+const ORB_WHICH: [string, string][] = [['first', 'いちばん古い（左端）から'], ['last', 'いちばん新しい（右端）から'], ['random', 'ランダム'], ['all', 'すべて']];
+const CARD_TYPES: [string, string][] =[['', 'どれでも'], ['attack', 'アタック'], ['skill', 'スキル'], ['power', 'パワー'], ['status', '状態異常'], ['curse', '呪い']];
 
 export const num = (e: Effect, k: string, ctx: EffectCtx, d = 0) => Math.floor(evalNum(e[k] as never, ctx.vars, d));
 const statusOf = (e: Effect, ctx: EffectCtx) => { const s = String(e.status ?? ''); return s === '$self' ? ctx.statusId ?? '' : s; };
@@ -285,6 +289,78 @@ export const EFFECTS: Record<string, EffectOp> = {
     run(cb, ctx, e) { const n = num(e, 'amount', ctx); cb.player.maxHp += n; cb.player.hp += Math.max(0, n); cb.runDelta.maxHp += n; },
   },
 
+  /* ----- orbs (the player's orb slots; see OrbDef) ----- */
+  channel: {
+    label: 'オーブを生成する', group: 'orb',
+    params: {
+      orb: { type: 'orb', label: 'オーブ', help: '空ならランダム（「ランダムに出ない」オーブを除く）' },
+      count: { type: 'num', default: 1, label: '数' },
+    },
+    defaultTo: null,
+    *run(cb, ctx, e) {
+      if (ctx.source.side !== 'player') return;
+      for (let i = 0; i < num(e, 'count', ctx, 1) && !cb.over; i++) yield* cb.channelOrb(e.orb ? String(e.orb) : cb.randomOrbId(), ctx);
+    },
+  },
+  evoke: {
+    label: 'オーブを発動する', group: 'orb',
+    params: {
+      which: { type: 'enum', default: 'first', label: 'どのオーブ', options: ORB_WHICH },
+      count: { type: 'num', default: 1, label: '数', help: '「すべて」の時は使わない' },
+      times: { type: 'num', default: 1, label: '1個あたりの発動回数', help: '2 以上で同じオーブを続けて発動してから消す' },
+      orb: { type: 'orb', label: '種類で絞る', help: '空ならどれでも' },
+    },
+    defaultTo: null,
+    *run(cb, ctx, e) {
+      for (const o of cb.pickOrbs(String(e.which ?? 'first'), num(e, 'count', ctx, 1), e.orb ? String(e.orb) : '', ctx)) yield* cb.evokeOrb(o, num(e, 'times', ctx, 1), ctx);
+    },
+  },
+  orbPassive: {
+    label: 'オーブの通常効果を起こす', group: 'orb',
+    params: {
+      which: { type: 'enum', default: 'first', label: 'どのオーブ', options: ORB_WHICH },
+      count: { type: 'num', default: 1, label: '数', help: '「すべて」の時は使わない' },
+      times: { type: 'num', default: 1, label: '回数' },
+      orb: { type: 'orb', label: '種類で絞る', help: '空ならどれでも' },
+    },
+    defaultTo: null,
+    *run(cb, ctx, e) {
+      const list = cb.pickOrbs(String(e.which ?? 'first'), num(e, 'count', ctx, 1), e.orb ? String(e.orb) : '', ctx);
+      for (let t = 0; t < num(e, 'times', ctx, 1); t++) for (const o of list) yield* cb.orbPassive(o, ctx);
+    },
+  },
+  orbSlots: {
+    label: 'オーブの枠を増減する', group: 'orb',
+    params: { amount: { type: 'num', required: true, label: '増減', help: 'マイナスで減らす（あふれたオーブは発動せずに消える）' } },
+    defaultTo: null,
+    run(cb, ctx, e) { if (ctx.source.side === 'player') cb.changeOrbSlots(num(e, 'amount', ctx)); },
+  },
+  orbVar: {
+    label: 'オーブの数値を変える', group: 'orb',
+    params: {
+      name: { type: 'string', required: true, label: '変数名', help: '式から orb.名前 で読める（初期値はオーブの「変数」）' },
+      add: { type: 'num', required: true, label: '増減' },
+      which: { type: 'enum', default: 'this', label: 'どのオーブ', options: [['this', 'このオーブ（オーブの効果の中）'], ...ORB_WHICH] },
+      count: { type: 'num', default: 1, label: '数', help: '「すべて」「このオーブ」の時は使わない' },
+      orb: { type: 'orb', label: '種類で絞る', help: '空ならどれでも' },
+    },
+    defaultTo: null,
+    run(cb, ctx, e) {
+      const list = e.which === undefined || e.which === 'this' ? (ctx.orb ? [ctx.orb] : []) : cb.pickOrbs(String(e.which), num(e, 'count', ctx, 1), e.orb ? String(e.orb) : '', ctx);
+      for (const o of list) cb.addOrbVar(o, String(e.name), num(e, 'add', ctx));
+    },
+  },
+  removeOrb: {
+    label: 'オーブを消す（発動しない）', group: 'orb',
+    params: {
+      which: { type: 'enum', default: 'first', label: 'どのオーブ', options: ORB_WHICH },
+      count: { type: 'num', default: 1, label: '数', help: '「すべて」の時は使わない' },
+      orb: { type: 'orb', label: '種類で絞る', help: '空ならどれでも' },
+    },
+    defaultTo: null,
+    run(cb, ctx, e) { for (const o of cb.pickOrbs(String(e.which ?? 'first'), num(e, 'count', ctx, 1), e.orb ? String(e.orb) : '', ctx)) cb.removeOrb(o); },
+  },
+
   /* ----- flow ----- */
   repeat: {
     label: '繰り返す', group: 'flow',
@@ -312,7 +388,7 @@ export const EFFECTS: Record<string, EffectOp> = {
 };
 
 export const EFFECT_GROUPS: Record<EffectOp['group'], string> = {
-  attack: '攻撃', defense: '防御・回復', status: '状態', cards: 'カード操作', resource: 'エネルギー', run: '冒険全体', flow: '組み合わせ', plugin: 'プラグイン',
+  attack: '攻撃', defense: '防御・回復', status: '状態', cards: 'カード操作', resource: 'エネルギー', orb: 'オーブ', run: '冒険全体', flow: '組み合わせ', plugin: 'プラグイン',
 };
 export const TARGET_LABELS: Record<TargetSel, string> = {
   target: '対象（選んだ敵／敵から見たプレイヤー／イベントの相手）', self: '自分', allEnemies: '相手全員', randomEnemy: 'ランダムな相手', allAllies: '味方全員', all: '全員',

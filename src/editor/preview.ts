@@ -1,6 +1,6 @@
 import { renderCard } from '../game/cards.ts';
 import { installSkins } from '../game/skins.ts';
-import { describeEffect, statusText, glossary } from '../engine/describe.ts';
+import { describeEffect, statusText, glossary, orbDesc } from '../engine/describe.ts';
 import type { CardDef, EnemyDef, CharacterDef, RelicDef, StatusDef, EncounterDef } from '../engine/types.ts';
 import { ed } from './state.ts';
 import { h, button } from './ui.ts';
@@ -90,6 +90,17 @@ export function preview(kind: ListKind, id: string): HTMLElement {
       const counts = new Map<string, number>(); d.deck.forEach(x => counts.set(x, (counts.get(x) ?? 0) + 1));
       box.appendChild(h('div', { class: 'pv-deck' }, [...counts].map(([cid, n]) => { const el = renderCard(c, { uid: 0, id: cid, up: false }); return h('div', { class: 'pv-deck-item' }, el, h('span', { class: 'mono' }, `×${n}`)); })));
       box.appendChild(h('div', { class: 'pv-actions' }, button('この主人公で冒険テスト', () => playtest({ run: { char: id } }), 'primary sm')));
+      break;
+    }
+    case 'orbs': {
+      const d = c.orbs.get(id); if (!d) break;
+      const icon = c.assets.get(d.icon ?? '');
+      box.append(h('div', { class: 'pv-status' }, icon ? h('img', { src: icon, alt: '', style: { borderRadius: '50%', boxShadow: `0 0 0 2px ${d.color ?? '#9fc6e8'}` } }) : h('span', { class: 'thumb empty' }, 'なし'),
+        h('div', null, h('b', null, d.name), ...orbDesc(c, id).split('\n').map(l => h('p', null, l)), h('small', null, '（集中0の時の値）'))));
+      const users = [...c.cards.values(), ...c.relics.values(), ...c.statuses.values()].filter(x => JSON.stringify(x).includes(`"orb":"${id}"`)).map(x => x.name);
+      box.appendChild(txt(users.length ? `生成・参照しているもの: ${users.join('、')}` : 'このオーブを生成するカード・レリックはまだありません（効果「オーブを生成する」）'));
+      const ch = [...c.characters.values()].find(x => (x.orbSlots ?? 0) > 0);
+      if (!ch) box.appendChild(txt('オーブの枠を持つ主人公がいません（主人公の「オーブの枠の数」）'));
       break;
     }
     case 'potions': {

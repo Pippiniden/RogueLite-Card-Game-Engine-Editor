@@ -8,6 +8,7 @@ import { CSS_RULES, CSS_PARTS } from '../src/engine/css-guide.ts';
 import { EVENTS, BY, FLAGS, STATS, MOD_OPS, STACKING, DECAY, KEYWORDS, CARD_TARGETS, INTENTS, FX_KINDS, SE_MOMENTS, BGM_SLOTS, VAR_HELP, type Opt } from '../src/editor/labels.ts';
 import { WIDGET_INFO, ACTION_INFO, SKIN_PARTS, SCREEN_IDS } from '../src/game/registry-names.ts';
 import { loadNodeContent } from './node-content.ts';
+import { orbDesc } from '../src/engine/describe.ts';
 
 const { content } = await loadNodeContent();
 const out: string[] = [];
@@ -62,7 +63,7 @@ opTables(RUN_EFFECTS as unknown as Record<string, OpLike>, RUN_GROUPS, false);
 /* ----- triggers & modifiers ----- */
 p('## トリガー（triggers）', '', '状態・レリック・カード（手札にある間 `handTriggers`）に付けます。', '',
   '```json', '{ "on": "attacked", "by": "self", "when": "amount > 0", "if": { "cardType": "attack" }, "effects": [ { "op": "damage", "amount": "stacks", "kind": "raw", "to": "target" } ] }', '```', '',
-  '- `when`: 条件式（成り立つ時だけ）。`if`: `cardType` / `cardTypeNot` / `every`（N回に1回）/ `turn`（Nターン目）', '- 状態のトリガーでは `stacks` が自分の量、`"status": "$self"` が自分の状態IDを指します。', '');
+  '- `when`: 条件式（成り立つ時だけ）。`if`: `cardType` / `cardTypeNot` / `every`（N回に1回）/ `turn`（Nターン目）/ `orb`（生成・発動したオーブの種類）', '- 状態のトリガーでは `stacks` が自分の量、`"status": "$self"` が自分の状態IDを指します。', '');
 optTable('いつ（on）', EVENTS);
 optTable('誰に起きた時（by）', BY);
 p('## 数値補正（modifiers）', '', '```json', '{ "stat": "attackDealt", "op": "mul", "value": 0.75, "when": "" }', '```', '');
@@ -71,6 +72,32 @@ optTable('演算（op）', MOD_OPS);
 optTable('状態の旗（flags）', FLAGS);
 optTable('重なり方（stacking）', STACKING);
 optTable('減り方（decay）', DECAY);
+
+/* ----- orbs ----- */
+p('## オーブ（orbs.json）', '',
+  '主人公の「オーブの枠」（`orbSlots`）に並ぶ玉です。効果 `channel` で右端に生成し、枠がいっぱいなら左端（いちばん古い）を発動してから置きます。',
+  '中身はカード・状態と同じ効果の組み合わせなので、エディターの効果ならどれでもオーブに入れられます。', '',
+  '```json',
+  '{ "id": "dark", "name": "闇のオーブ", "icon": "orb.dark", "vars": { "charge": 6 },',
+  '  "desc": "発動: 敵1体に{c}ダメージ", "descVars": { "c": "orb.charge" },',
+  '  "passive": [{ "op": "orbVar", "name": "charge", "add": "6 + self.focus" }],',
+  '  "evoke": [{ "op": "damage", "amount": "orb.charge", "kind": "raw", "to": "target" }] }',
+  '```', '',
+  '| 項目 | 意味 |', '| --- | --- |',
+  '| `passive` | 持っている間、`passiveOn`（`turnEnd` 既定 / `turnStart`）に毎回起きる効果 |',
+  '| `evoke` | 発動した時の効果。発動したオーブは消える |',
+  '| `triggers` | 持っている間だけ働くほかのトリガー（状態と同じ形） |',
+  '| `vars` | オーブの変数の初期値。効果 `orbVar` で増減し、式で `orb.名前` |',
+  '| `desc` / `descVars` | 説明文。`{名前}` は `descVars` の式の今の値（集中などが入る）。最初の値はオーブの右下の数字にもなる |',
+  '| `noRandom` | 「ランダムなオーブを生成」で出ない |',
+  '| `color` | 縁の色 |', '',
+  '- オーブの効果の中では `self` は主人公、`target` はカードで選んだ敵（なければ先頭の敵）です。',
+  '- カードから発動した時だけプレイヤーがカードを選びます。ターン終了時やトリガーでは自動で選ばれます。',
+  '- 集中のような補正はエンジンの決まりではなく、式で `3 + self.focus` のように書きます（基本パックの状態 `focus`）。',
+  '- トリガーのイベント `orbChanneled` / `orbEvoked` と、`if` の `orb`（オーブの種類で絞る）で、オーブに反応する状態やレリックが作れます。', '',
+  '| ID | 名前 | 説明 |', '| --- | --- | --- |');
+for (const o of content.orbs.values()) p(`| \`${o.id}\` | ${cell(o.name)} | ${cell(orbDesc(content, o.id))} |`);
+p('');
 
 /* ----- vars ----- */
 p('## 式で使える変数', '', '```', VAR_HELP, '```', '');

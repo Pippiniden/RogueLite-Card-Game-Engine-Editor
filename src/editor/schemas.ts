@@ -43,7 +43,7 @@ export const KINDS: Record<ListKind, KindDef> = {
     label: 'カード',
     sub: it => `${CARD_TYPES.find(([k]) => k === it.type)?.[1] ?? it.type} · ${RARITIES.find(([k]) => k === it.rarity)?.[1].replace(/（.*/, '') ?? it.rarity} · コスト${it.cost === null ? '－' : it.cost}`,
     filters: [{ key: 'type', label: 'すべての種類', options: CARD_TYPES }, { key: 'rarity', label: 'すべてのレアリティ', options: RARITIES }],
-    make: id => ({ id, name: '新しいカード', type: 'attack', rarity: 'common', cost: 1, target: 'enemy', pools: [ed.project.merged('characters')[0]?.item.cardPools?.toString().split(',')[0] ?? 'hero'], effects: [{ op: 'damage', amount: 6 }], upgrade: { effects: [{ op: 'damage', amount: 9 }] }, art: 'card.sword' }),
+    make: id => ({ id, name: '新しいカード', type: 'attack', rarity: 'common', cost: 1, target: 'enemy', pools: [ed.project.merged('characters')[0]?.item.cardPools?.toString().split(',')[0] ?? 'warrior'], effects: [{ op: 'damage', amount: 6 }], upgrade: { effects: [{ op: 'damage', amount: 9 }] }, art: 'card.sword' }),
     fields: [
       { k: 'text', key: 'name', label: '名前' },
       { k: 'enum', key: 'type', label: '種類', options: CARD_TYPES },
@@ -51,7 +51,7 @@ export const KINDS: Record<ListKind, KindDef> = {
       costField,
       { k: 'enum', key: 'target', label: '対象', options: CARD_TARGETS, help: '「敵1体を選ぶ」だけが敵をタップして使う' },
       { k: 'flags', key: 'keywords', label: 'キーワード', options: KEYWORDS },
-      { k: 'tags', key: 'pools', label: '報酬プール', help: '主人公の「カードプール」と同じ名前を書くと、その主人公の報酬に出る（例: hero, colorless）', suggest: pools },
+      { k: 'tags', key: 'pools', label: '報酬プール', help: '主人公の「カードプール」と同じ名前を書くと、その主人公の報酬に出る（例: warrior, colorless）', suggest: pools },
       { k: 'asset', key: 'art', label: 'イラスト', prefix: 'card', help: '16:9（640×360推奨）' },
       { k: 'effects', key: 'effects', label: '効果', card: true, help: '上から順に実行。説明文は自動で作られる' },
       { k: 'group', label: '強化後（＋）', key: 'upgrade', optional: '強化できるようにする', help: '書いた項目だけが強化後に置き換わる', fields: [
@@ -181,6 +181,27 @@ export const KINDS: Record<ListKind, KindDef> = {
     ],
   },
 
+  orbs: {
+    label: 'オーブ',
+    sub: it => [(it.passive as unknown[] | undefined)?.length ? `通常効果（${it.passiveOn === 'turnStart' ? 'ターン開始' : 'ターン終了'}）` : '', (it.evoke as unknown[] | undefined)?.length ? '発動効果' : '', (it.triggers as unknown[] | undefined)?.length ? 'トリガー' : ''].filter(Boolean).join(' · ') || '効果なし',
+    make: id => ({ id, name: '新しいオーブ', icon: '', desc: 'ターン終了時: ランダムな敵に{p}ダメージ\n発動: ランダムな敵に{e}ダメージ', descVars: { p: '3 + self.focus', e: '8 + self.focus' }, passive: [{ op: 'damage', amount: '3 + self.focus', kind: 'raw', to: 'randomEnemy' }], evoke: [{ op: 'damage', amount: '8 + self.focus', kind: 'raw', to: 'randomEnemy' }] }),
+    fields: [
+      { k: 'text', key: 'name', label: '名前' },
+      { k: 'asset', key: 'icon', label: 'アイコン', prefix: 'orb', help: '128×128 透過（丸い絵）' },
+      { k: 'text', key: 'color', label: '色', mono: true, placeholder: '#7ec8ff', help: 'オーブの縁の色' },
+      { k: 'text', key: 'desc', label: '説明文', multiline: true, help: '{名前} は下の「説明文の値」の今の値に置き換わる（集中などの補正が見える）' },
+      { k: 'exprMap', key: 'descVars', label: '説明文の値', help: '例: p = 3 + self.focus。オーブの効果と同じ式を書くと、説明文の数字が実際の値になる' },
+      { k: 'effects', key: 'passive', label: '通常効果', help: '持っている間、下のタイミングで毎回起きる。self は主人公。orb.名前 でこのオーブの変数が読める' },
+      { k: 'enum', key: 'passiveOn', label: '通常効果のタイミング', options: [['turnEnd', 'ターン終了時'], ['turnStart', 'ターン開始時']], empty: 'ターン終了時' },
+      { k: 'effects', key: 'evoke', label: '発動効果', help: '枠があふれて押し出された時と、「オーブを発動する」効果で起きる。発動したオーブは消える' },
+      { k: 'group', label: '詳しい設定', open: false, fields: [
+        { k: 'triggers', key: 'triggers', label: 'ほかのトリガー', help: '持っている間だけ働く（カードを使った時・攻撃された時 など）。状態のトリガーと同じ' },
+        { k: 'numMap', key: 'vars', label: 'オーブの変数（初期値）', help: '効果「オーブの数値を変える」で増減し、式から orb.名前 で読む（溜まっていくオーブなど）' },
+        { k: 'bool', key: 'noRandom', label: '「ランダムなオーブを生成」で出ない' },
+      ] },
+    ],
+  },
+
   characters: {
     label: '主人公',
     sub: it => `HP ${it.hp} · エネルギー ${it.energy} · デッキ ${(it.deck as string[])?.length ?? 0}枚${it.locked ? ' · 非公開' : ''}`,
@@ -201,6 +222,7 @@ export const KINDS: Record<ListKind, KindDef> = {
       { k: 'asset', key: 'selectArt', label: '選択画面の大きな絵（任意）', prefix: 'portrait' },
       { k: 'int', key: 'potionSlots', label: 'ポーションの枠の数', optional: true, help: '空ならルールの値' },
       { k: 'refList', key: 'potions', label: '最初のポーション', to: 'potions' },
+      { k: 'int', key: 'orbSlots', label: 'オーブの枠の数', optional: true, help: 'オーブを使う主人公だけ。空・0ならオーブなし（効果「オーブの枠を増減する」で増やせる）' },
       { k: 'bool', key: 'locked', label: '非公開（選択画面に出さない）' },
     ],
   },

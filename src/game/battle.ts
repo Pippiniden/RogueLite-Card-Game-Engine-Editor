@@ -118,6 +118,16 @@ async function playFrame(app: App, f: Frame) {
         app.sound.se('relic');
         break;
       }
+      case 'orb': {
+        // the orb row redraws from the frame's view; here only sound and a short beat so chains of orbs are readable
+        if (ev.action === 'channel') app.sound.se('buff');
+        if (ev.action === 'evoke' || ev.action === 'passive') {
+          const o = app.screen?.root.querySelector<HTMLElement>(`.orb[data-uid="${ev.uid}"]`);
+          o?.animate([{ scale: '1' }, { scale: '1.35', filter: 'brightness(1.8)' }, { scale: '1' }], { duration: 300 });
+        }
+        wait = Math.max(wait, ev.action === 'passive' ? 220 : 160);
+        break;
+      }
       case 'end':
         if (ev.result === 'won') { app.setFace('happy'); app.sound.se('victory'); } else app.sound.se('defeat');
         wait = Math.max(wait, 700);

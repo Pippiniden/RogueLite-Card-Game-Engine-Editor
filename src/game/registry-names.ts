@@ -51,6 +51,7 @@ export const WIDGET_INFO = {
   'player.hp': 'HPゲージ',
   'player.hpBlock': 'HPとブロックのゲージ（戦闘）',
   'player.statuses': '主人公の状態アイコン',
+  'player.orbs': 'オーブの枠（左から発動。数字は通常効果の値。タップで説明。枠が0の主人公では空）',
   'run.floor': '階層',
   'run.gold': '所持金',
   'run.relics': 'レリックの一覧',
