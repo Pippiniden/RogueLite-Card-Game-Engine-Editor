@@ -29,6 +29,7 @@ export type F =
   | { k: 'modifiers'; key: string; label: string; help?: string }
   | { k: 'statusMap'; key: string; label: string; help?: string }
   | { k: 'numMap'; key: string; label: string; help?: string }
+  | { k: 'exprMap'; key: string; label: string; help?: string }
   | { k: 'group'; label: string; key?: string; fields: F[]; optional?: string; help?: string; open?: boolean }
   | { k: 'json'; key: string; label: string; help?: string }
   | { k: 'custom'; render: (obj: Record<string, unknown>) => HTMLElement };
@@ -110,6 +111,7 @@ function field(obj: Obj, f: F): HTMLElement {
     }
     case 'statusMap': return row(f.label, numMap(obj, f.key, () => idOptions('statuses')), f.help, true);
     case 'numMap': return row(f.label, numMap(obj, f.key), f.help, true);
+    case 'exprMap': return row(f.label, exprMap(obj, f.key), f.help, true);
     case 'group': {
       const target = f.key ? (obj[f.key] as Obj | undefined) : obj;
       const det = h('details', { class: 'group', open: f.open || (f.optional ? !!target : true) }, h('summary', null, f.label));
@@ -193,6 +195,27 @@ function numMap(obj: Obj, key: string, keyOptions?: () => Opt[]): HTMLElement {
   return box;
 }
 
+/** name → number or expression (e.g. an orb's description values) */
+function exprMap(obj: Obj, key: string): HTMLElement {
+  const box = h('div', { class: 'nummap' });
+  const draw = () => {
+    const m = (obj[key] as Record<string, number | string>) ?? {};
+    const commit = () => { setOrDelete(obj, key, Object.keys(m).length ? { ...m } : undefined); touched(); };
+    clear(box,
+      Object.entries(m).map(([k, v]) => h('div', { class: 'nm-row' },
+        input(k, nk => { if (!nk || nk === k) return; m[nk] = v; delete m[k]; commit(); }, { class: 'mono' }),
+        exprInput(v, nv => { m[k] = nv ?? 0; commit(); }),
+        button('×', () => { delete m[k]; commit(); draw(); }, 'icon'))),
+      button('＋ 追加', async () => {
+        const k = await prompt('追加', '名前（説明文に {名前} と書くと値が入る）');
+        if (!k) return; m[k] = 0; obj[key] = m; commit(); draw();
+      }, 'sm'),
+    );
+  };
+  draw();
+  return box;
+}
+
 /* ----- asset picker: thumbnail, key choice, upload ----- */
 export function assetPicker(obj: Obj, key: string, prefix: string, audio = false, onSet?: (v: string | undefined) => void): HTMLElement {
   const box = h('div', { class: 'asset-pick' });
@@ -259,6 +282,7 @@ function paramControl(e: Effect, k: string, s: ParamSpec, redraw: () => void, ca
     case 'card': return select(String(e[k] ?? ''), idOptions('cards'), v => set(v));
     case 'cardOrSelf': return select(String(e[k] ?? ''), [['$self', 'このカードのコピー（$self）'], ...idOptions('cards')], v => set(v));
     case 'relic': return select(String(e[k] ?? ''), idOptions('relics', s.help ?? '（ランダム）'), v => set(v || undefined));
+    case 'orb': return select(String(e[k] ?? ''), idOptions('orbs', s.required ? undefined : '（指定なし）'), v => set(v || undefined));
     case 'encounter': return select(String(e[k] ?? ''), ed.project.merged('encounters').map(({ item }) => [item.id, `${item.id}（${(item.enemies as string[] ?? []).map(x => (ed.project.find('enemies', x)?.item.name as string) ?? x).join('・')}）`] as Opt), v => set(v));
     case 'page': return select(String(e[k] ?? ''), (o.pages?.() ?? []).map(p => [p, p] as Opt), v => set(v));
     case 'target': {
@@ -329,6 +353,7 @@ export function triggersEditor(list: Trigger[], commit: (l: Trigger[]) => void):
           h('div', { class: 'ep' }, h('span', { class: 'ep-l' }, '除く種類'), select(String(cond.cardTypeNot ?? ''), [['', 'なし'], ...CARD_TYPES], v => setIf('cardTypeNot', v))),
           h('div', { class: 'ep' }, h('span', { class: 'ep-l' }, 'N回ごと'), input(cond.every as number, v => setIf('every', v ? Number(v) : undefined), { type: 'number', class: 'mono num', min: 1 })),
           h('div', { class: 'ep' }, h('span', { class: 'ep-l' }, 'ターン'), input(cond.turn as number, v => setIf('turn', v ? Number(v) : undefined), { type: 'number', class: 'mono num', min: 1, placeholder: '毎' })),
+          ed.project.ids('orbs').length ? h('div', { class: 'ep' }, h('span', { class: 'ep-l' }, 'オーブ'), select(String(cond.orb ?? ''), [['', '問わない'], ...idOptions('orbs')], v => setIf('orb', v))) : null,
           h('div', { class: 'ep wide' }, h('span', { class: 'ep-l' }, '条件式'), exprInput(t.when, v => { if (v === undefined) delete t.when; else t.when = String(v); commit(list); touched(); }, { cond: true, placeholder: '例: amount > 0' }))),
         h('div', { class: 'trg-do' }, h('span', { class: 'trg-when' }, 'すること'), effectsEditor(t.effects ??= []))));
     });

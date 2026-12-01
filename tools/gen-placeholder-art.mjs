@@ -67,7 +67,8 @@ function portrait(expr) {
     ${extra && expr !== 'happy' ? extra : ''}
   `, defs);
 }
-for (const e of ['normal', 'hurt', 'pinch', 'happy']) put(`portrait.rio.${e}`, `portrait/rio_${e}.svg`, portrait(e));
+// placeholder: every character shares the same portrait until real art is made
+for (const ch of ['warrior', 'thief', 'monk', 'mercenary']) for (const e of ['normal', 'hurt', 'pinch', 'happy']) put(`portrait.${ch}.${e}`, `portrait/${ch}_${e}.svg`, portrait(e));
 
 /* ===== enemies (front view, feet on the bottom edge) ===== */
 const eye = (x, y, r = 6, c = '#fff', p = '#1a1a1a') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/><circle cx="${x}" cy="${y + 1}" r="${r * 0.5}" fill="${p}"/>`;
@@ -301,6 +302,18 @@ const POTION = {
   poison: flask('#7ccc4a', '#e0ffb0'), heal: flask('#e85a8a', '#ffd0e0'), fruit: flask('#f08a3a', '#ffe0a0', 'tall'),
 };
 for (const [k, v] of Object.entries(POTION)) put(`potion.${k}`, `icon/potion_${k}.svg`, v);
+
+/* ===== orbs: a glowing ball with a symbol (drawn round; the game clips them to a circle) ===== */
+const orb = (core, rim, symbol) => svg(64, 64, `<circle cx="32" cy="32" r="30" fill="url(#g)"/><circle cx="32" cy="32" r="29" fill="none" stroke="${rim}" stroke-width="2" opacity=".8"/>${symbol}<ellipse cx="24" cy="19" rx="9" ry="5" fill="#fff" opacity=".25"/>`,
+  `<radialGradient id="g" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="${core}"/><stop offset="1" stop-color="#0d0f16"/></radialGradient>`);
+const ORB = {
+  spark: orb('#6fb8ff', '#bfe3ff', '<path d="M36 10 l-14 24 h10 l-6 20 l16 -26 h-10z" fill="#fff6b0" stroke="#3a5a8a" stroke-width="1.5" stroke-linejoin="round"/>'),
+  frost: orb('#8fd8f0', '#e6fbff', '<path d="M32 14 v36 M16 23 l32 18 M16 41 l32 -18" stroke="#f4feff" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="32" r="5" fill="#f4feff"/>'),
+  dark: orb('#7a4ab0', '#c9a6f0', '<path d="M32 16 a16 16 0 1 0 14 22 a12 12 0 1 1 -14 -22z" fill="#1a0f26" stroke="#c9a6f0" stroke-width="2"/>'),
+  plasma: orb('#ffb24a', '#ffe2a8', '<circle cx="32" cy="32" r="10" fill="#fff4d6"/><circle cx="32" cy="32" r="17" fill="none" stroke="#fff4d6" stroke-width="3" stroke-dasharray="6 5"/>'),
+  venom: orb('#7ccc4a', '#d6f7b4', '<path d="M32 15 q12 15 12 23 q0 10 -12 10 q-12 0 -12 -10 q0 -8 12 -23z" fill="#e0ffc0" stroke="#2f5a1c" stroke-width="2"/>'),
+};
+for (const [k, v] of Object.entries(ORB)) put(`orb.${k}`, `icon/orb_${k}.svg`, v);
 
 /* ===== scenes ===== */
 put('scene.campfire', 'scene/campfire.svg', svg(200, 200, `

@@ -11,7 +11,7 @@ import { WIDGET_NAMES, ACTION_NAMES, SCREEN_IDS, SKIN_PARTS } from '../game/regi
 
 export interface Issue { sev: 'error' | 'warn'; kind: string; id: string; msg: string }
 
-const EVENTS = ['battleStart', 'battleEnd', 'turnStart', 'turnEnd', 'cardPlayed', 'cardDrawn', 'cardExhausted', 'cardDiscarded', 'shuffle', 'attacked', 'attackDealt', 'damaged', 'blockGained', 'debuffApplied', 'statusGained', 'death', 'potionUsed'];
+const EVENTS = ['battleStart', 'battleEnd', 'turnStart', 'turnEnd', 'cardPlayed', 'cardDrawn', 'cardExhausted', 'cardDiscarded', 'shuffle', 'attacked', 'attackDealt', 'damaged', 'blockGained', 'debuffApplied', 'statusGained', 'death', 'potionUsed', 'orbChanneled', 'orbEvoked'];
 const STATS = ['attackDealt', 'attackTaken', 'blockGained', 'hpLoss', 'drawPerTurn', 'energyPerTurn', 'healReceived'];
 const TARGETS = ['target', 'self', 'allEnemies', 'randomEnemy', 'allAllies', 'all'];
 
@@ -37,6 +37,7 @@ export function validateContent(c: Content, extra: { widgets?: string[]; actions
         if (spec.type === 'enum' && spec.options && !spec.options.some(([o]) => o === v)) err(kind, id, `${at} ${spec.label}: 「${v}」は選択肢にありません`);
         if (spec.type === 'relic' && !c.relics.has(String(v))) err(kind, id, `${at}: レリック「${v}」がありません`);
         if (spec.type === 'potion' && !c.potions.has(String(v))) err(kind, id, `${at}: ポーション「${v}」がありません`);
+        if (spec.type === 'orb' && !c.orbs.has(String(v))) err(kind, id, `${at}: オーブ「${v}」がありません`);
         if (spec.type === 'encounter' && !c.encounters.has(String(v))) err(kind, id, `${at}: 遭遇「${v}」がありません`);
         if (spec.type === 'page' && pages && !pages.includes(String(v))) err(kind, id, `${at}: ページ「${v}」がありません`);
         if (spec.type === 'effects') effects(kind, id, `${at}.${k}`, v as Effect[]);
@@ -49,6 +50,7 @@ export function validateContent(c: Content, extra: { widgets?: string[]; actions
   const runEffects = effectsIn(RUN_EFFECTS, true);
   const triggers = (kind: string, id: string, list: Trigger[] | undefined) => (list || []).forEach((t, i) => {
     if (!EVENTS.includes(t.on)) err(kind, id, `トリガー${i + 1}: イベント「${t.on}」はありません`);
+    if (t.if?.orb && !c.orbs.has(t.if.orb)) err(kind, id, `トリガー${i + 1}: オーブ「${t.if.orb}」がありません`);
     if (t.when) { const m = checkExpr(t.when); if (m) err(kind, id, `トリガー${i + 1} の条件: ${m}`); }
     effects(kind, id, `トリガー${i + 1}`, t.effects);
   });
@@ -121,6 +123,19 @@ export function validateContent(c: Content, extra: { widgets?: string[]; actions
     if (!d.effects?.length && !d.mapEffects?.length) err('potions', d.id, '効果がないので使えません');
     asset('potions', d.id, d.icon);
   }
+  for (const d of c.orbs.values()) {
+    effects('orbs', d.id, '通常効果', d.passive);
+    effects('orbs', d.id, '発動効果', d.evoke);
+    triggers('orbs', d.id, d.triggers);
+    if (d.passiveOn && !['turnEnd', 'turnStart'].includes(d.passiveOn)) err('orbs', d.id, `通常効果のタイミング「${d.passiveOn}」は使えません（turnEnd / turnStart）`);
+    for (const [k, v] of Object.entries(d.descVars ?? {})) { const m = checkExpr(v); if (m) err('orbs', d.id, `説明文の値 ${k}: ${m}`); }
+    for (const k of (d.desc ?? '').match(/\{(\w+)\}/g) ?? []) if (!d.descVars || !(k.slice(1, -1) in d.descVars)) warn('orbs', d.id, `説明文の ${k} に入る値が「説明文の値」にありません`);
+    if (!d.passive?.length && !d.evoke?.length && !d.triggers?.length) warn('orbs', d.id, '効果が1つもありません');
+    asset('orbs', d.id, d.icon);
+  }
+  // orbs need slots: warn when cards channel orbs but no character has any
+  const channels = [...c.cards.values()].some(d => JSON.stringify(d).includes('"op":"channel"'));
+  if (channels && ![...c.characters.values()].some(ch => (ch.orbSlots ?? 0) > 0) && ![...c.cards.values(), ...c.relics.values()].some(d => JSON.stringify(d).includes('"op":"orbSlots"'))) warn('orbs', '-', 'オーブを生成するカードがありますが、オーブの枠を持つ主人公がいません（主人公の「オーブの枠」）');
   if (!c.characters.size) err('characters', '-', '主人公が1人もいません');
   for (const d of c.characters.values()) {
     d.deck.forEach(id => { if (!c.cards.has(id)) err('characters', d.id, `初期デッキのカード「${id}」がありません`); });

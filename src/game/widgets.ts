@@ -10,6 +10,7 @@ import { renderCard, fillCard } from './cards.ts';
 import { skinClass } from './skins.ts';
 import { beginBattle, selectCard, playCard, tapEnemy } from './battle.ts';
 import { potionText } from '../engine/run-effects.ts';
+import { evalNum } from '../engine/expr.ts';
 
 /* ===== Widgets: what fills an element with a given bind.
    update() runs on every refresh, so each one only touches the DOM when its data changed.
@@ -65,6 +66,46 @@ function statusIcons(app: App, el: HTMLElement, sts: Record<string, number>, onT
     }
     el.onclick = ev => { ev.stopPropagation(); if (entries.length) onTap(); };
   });
+}
+
+/** the orb slots: oldest orb on the left (evoked first), empty slots dashed. The number is the orb's first description value */
+function orbIcons(app: App, el: HTMLElement) {
+  const v = app.view, cb = app.combat;
+  const slots = v?.orbSlots ?? 0;
+  const orbs = v?.orbs ?? [];
+  const shown = orbs.map(o => {
+    const d = app.content.orbs.get(o.id);
+    const key = d?.descVars ? Object.keys(d.descVars)[0] : undefined;
+    const live = cb?.orbs.find(x => x.uid === o.uid) ?? o;
+    return { o, d, key, text: cb ? cb.orbText(live) : d?.desc ?? '', num: key !== undefined ? orbNumber(app, o.uid, key) : null };
+  });
+  paint(el, JSON.stringify([slots, shown.map(s => [s.o.uid, s.o.id, s.num, s.text]), el.clientWidth]), () => {
+    el.innerHTML = '';
+    el.classList.add('orb-row');
+    if (!slots) return;
+    const gap = 4, size = Math.max(14, Math.min(30, Math.floor((el.clientWidth - gap * (slots - 1)) / slots) || 30));
+    el.style.setProperty('--orb', `${size}px`);
+    for (let i = 0; i < slots; i++) {
+      const s = shown[i];
+      const span = document.createElement('span');
+      span.className = s ? 'orb' : 'orb orb-empty';
+      if (s) {
+        span.dataset.uid = String(s.o.uid);
+        if (s.d?.color) span.style.setProperty('--orb-c', s.d.color);
+        span.appendChild(img(app.content, s.d?.icon, s.d?.name ?? s.o.id));
+        if (s.num !== null) { const b = document.createElement('b'); b.textContent = String(s.num); span.appendChild(b); }
+        span.title = `${s.d?.name ?? s.o.id}: ${s.text}`;
+      }
+      el.appendChild(span);
+    }
+    el.onclick = ev => { ev.stopPropagation(); if (orbs.length) app.showInfo({ kind: 'orbs' }); };
+  });
+}
+/** the current value of one of an orb's description values (focus etc. included) */
+function orbNumber(app: App, uid: number, key: string): number | null {
+  const cb = app.combat; const o = cb?.orbs.find(x => x.uid === uid); if (!cb || !o) return null;
+  const expr = app.content.orbs.get(o.id)?.descVars?.[key]; if (expr === undefined) return null;
+  return Math.floor(evalNum(expr as never, cb.exprVars({ source: cb.player, vars: {}, orb: o })));
 }
 
 export function cardList(app: App, el: HTMLElement, cards: CardInst[], sig: string, onTap: (c: CardInst) => void, long?: (c: CardInst) => void, picked?: Set<number>) {
@@ -235,7 +276,7 @@ function drawHand(n: Node, app: App) {
 /* ----- info overlay ----- */
 function drawInfo(n: Node, app: App) {
   const info = app.ui.info; const el = n.el;
-  paint(el, JSON.stringify(info) + JSON.stringify(app.view?.enemies.find(e => info?.kind === 'enemy' && e.uid === info.uid) ?? ''), () => {
+  paint(el, JSON.stringify(info) + JSON.stringify(app.view?.enemies.find(e => info?.kind === 'enemy' && e.uid === info.uid) ?? '') + (info?.kind === 'orbs' ? JSON.stringify(app.view?.orbs) : ''), () => {
     el.innerHTML = '';
     if (!info) return;
     const c = app.content;
@@ -265,6 +306,15 @@ function drawInfo(n: Node, app: App) {
     if (info.kind === 'player') {
       const p = app.view?.player;
       el.innerHTML = `<h3>${esc(char(app).name)}</h3>${p ? `<p class="info-hp">${esc(app.t('info.hp', { hp: p.hp, max: p.maxHp }))}</p><ul class="info-list">${statusRows(p.statuses)}</ul>` : ''}`;
+      return;
+    }
+    if (info.kind === 'orbs') {
+      const cb = app.combat; if (!cb) return;
+      const rows = cb.orbs.map(o => {
+        const d = c.orbs.get(o.id);
+        return `<li><img src="${assetUrl(c, d?.icon, d?.name)}" alt=""><div><b>${esc(d?.name ?? o.id)}</b><p>${esc(cb.orbText(o)).replace(/\n/g, '<br>')}</p></div></li>`;
+      }).join('');
+      el.innerHTML = `<h3>${esc(c.text.ui['info.orbs'] ?? 'オーブ')}</h3><p class="info-hp">${esc(c.text.ui['info.orbSlots'] ? app.t('info.orbSlots', { n: cb.orbs.length, max: cb.orbSlots }) : `${cb.orbs.length}/${cb.orbSlots}`)}</p><ul class="info-list">${rows}</ul>`;
       return;
     }
     if (info.kind === 'relic') {
@@ -348,6 +398,7 @@ const BUILTIN: Record<Exclude<WidgetName, RunWidgetName>, Widget> = {
   'player.hp': { update(n, app) { const h = hpOf(app); gauge(n.el, h.hp, h.max); } },
   'player.hpBlock': { update(n, app) { const p = app.view?.player; if (p) gauge(n.el, p.hp, p.maxHp, p.block); } },
   'player.statuses': { update(n, app) { statusIcons(app, n.el, app.view?.player.statuses ?? {}, () => app.showInfo({ kind: 'player' })); } },
+  'player.orbs': { update(n, app) { orbIcons(app, n.el); } },
 
   'run.floor': text(app => {
     const run = app.run, at = run?.at;

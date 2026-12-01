@@ -38,6 +38,17 @@ function botTurn(cb: Combat, hard = false) {
         if (e.op === 'block') s += needBlock > 0 ? 14 : 2;
         if (e.op === 'draw' || e.op === 'gainEnergy') s += 12;
         if (e.op === 'applyStatus') s += 6;
+        // stances (plugins/monk.js): wrath doubles the damage taken, so only go in when nothing is coming
+        const wrath = (cb.player.statuses.wrath ?? 0) > 0;
+        if (e.op === 'enterWrath') s += needBlock > 0 ? -20 : 8;
+        if ((e.op === 'enterCalm' || e.op === 'exitStance') && wrath && needBlock > 0) s += 25;
+        if (e.op === 'enterDivinity') s += 15;
+        if (e.op === 'mantra' || e.op === 'scry') s += 4;
+        if (e.op === 'damage' && (wrath || (cb.player.statuses.divinity ?? 0) > 0)) s += 10;
+        // orbs: channeling is the engine of an orb deck; evoking is worth it when there is something to evoke
+        if (e.op === 'channel') s += 11;
+        if (e.op === 'evoke') s += cb.orbs.length ? 9 : -5;
+        if (e.op === 'orbSlots' || e.op === 'orbPassive') s += 6;
       }
       if (cb.costOf(cb.hand[o.i]) === 0) s += 3;
       if (v.cost === null || v.type === 'status' || v.type === 'curse') s = v.type === 'status' && v.cost !== null ? 1 : -1;

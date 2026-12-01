@@ -30,6 +30,7 @@ export const EVENTS: Opt[] = [
   ['cardPlayed', 'カードを使った時'], ['cardDrawn', 'カードを引いた時'], ['cardExhausted', 'カードが廃棄された時'], ['cardDiscarded', '手札からカードを捨てた時'], ['shuffle', '山札をシャッフルした時'],
   ['attacked', '攻撃された時（ブロックされても）'], ['attackDealt', '攻撃した時'], ['damaged', 'HPを失った時'], ['blockGained', 'ブロックを得た時'],
   ['debuffApplied', '相手に弱体を与えた時'], ['statusGained', '状態が増えた時'], ['death', '倒れた時'], ['potionUsed', 'ポーションを使った時'],
+  ['orbChanneled', 'オーブを生成した時'], ['orbEvoked', 'オーブを発動した時'],
 ];
 export const BY: Opt[] = [['self', '自分に起きた時'], ['opponent', '相手に起きた時'], ['ally', '味方に起きた時'], ['any', '誰に起きても']];
 export const INTENTS: Opt[] = [
@@ -57,4 +58,6 @@ cardsThisTurn / attacksThisTurn / skillsThisTurn / cardsThisCombat
 self.hp / self.maxHp / self.hpPct / self.block / self.<状態ID>（例: self.strength）/ self.hpLostThisTurn
 target.…（同じ形。target.intentAttack は相手が攻撃予定なら1）/ player.…
 card.<変数名>（カードの変数）/ card.upgraded / card.cost
+orbs.count（オーブの数）/ orbs.slots（枠の数）/ orbs.empty（空き枠）/ orbs.unique（種類の数）/ orbs.<オーブID>（その種類の数）
+orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数・左から何番目か）
 演算: + - * / %、比較 < <= > >= == !=、&& || !、a ? b : c、min max floor ceil round abs`;

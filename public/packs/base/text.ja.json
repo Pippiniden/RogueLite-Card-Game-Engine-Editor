@@ -125,7 +125,15 @@
     "log.potion": "{name}を手に入れた",
     "log.potionFull": "ポーションがいっぱいで{name}を受け取れなかった",
     "result.statsAct": "第{act}幕 {floor}階まで到達 · 撃破 {kills} · エリート {elites}",
-    "potion.alsoOutside": "戦闘の外でも使える"
+    "potion.alsoOutside": "戦闘の外でも使える",
+    "orb.any": "オーブ",
+    "orb.random": "ランダムなオーブ",
+    "orbWhich.last": "新しい順に",
+    "orbWhich.random": "ランダムな",
+    "orbWhich.this": "このオーブの",
+    "info.orbs": "オーブ（左から発動する）",
+    "info.orbSlots": "枠 {n}/{max}",
+    "info.orbEmpty": "空き枠"
   },
   "keywords": {
     "exhaust": {
@@ -151,6 +159,14 @@
     "X": {
       "name": "X",
       "desc": "残りのエネルギーをすべて使い、その量が X になる"
+    },
+    "channel": {
+      "name": "生成",
+      "desc": "オーブを空いている枠に置く。枠がいっぱいなら、いちばん古いオーブを発動してから置く"
+    },
+    "evoke": {
+      "name": "発動",
+      "desc": "オーブの発動効果を起こし、そのオーブを消す"
     }
   },
   "effects": {
@@ -224,7 +240,21 @@
     "gainPotion": "ポーションを{count}つ得る",
     "run.gainPotion": "{potion}を得る",
     "run.gainPotion.random": "ランダムな{rarity}ポーションを{count}つ得る",
-    "run.addPotionSlots": "ポーションの枠が{count}つ増える"
+    "run.addPotionSlots": "ポーションの枠が{count}つ増える",
+    "channel": "{orb}を生成する",
+    "channel.many": "{orb}を{count}個生成する",
+    "evoke": "{which}{orbs}を{count}個発動する",
+    "evoke.all": "{orbs}をすべて発動する",
+    "orbPassive": "{which}{orbs}{count}個の通常効果を起こす",
+    "orbPassive.all": "{orbs}すべての通常効果を起こす",
+    "orb.times": "（{times}回ずつ）",
+    "removeOrb": "{which}{orbs}を{count}個消す",
+    "removeOrb.all": "{orbs}をすべて消す",
+    "orbVar": "このオーブの{name}が{add}増える",
+    "orbVar.other": "{which}{orbs}{count}個の{name}が{add}増える",
+    "orbVar.all": "{orbs}すべての{name}が{add}増える",
+    "orbSlots": "オーブの枠を{amount}増やす",
+    "orbSlots.minus": "オーブの枠を{amount}減らす"
   },
   "intents": {
     "attack": "攻撃",

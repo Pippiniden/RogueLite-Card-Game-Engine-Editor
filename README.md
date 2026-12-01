@@ -29,7 +29,7 @@ npm install
 npm run dev      # ゲーム http://localhost:5173/  エディター http://localhost:5173/editor.html
 npm test         # 戦闘の仕組みの自動テスト
 npm run check    # データの参照切れ・式の誤り・画像の欠け・画面配置の問題を調べる
-npm run sim      # ボットに300ラン遊ばせて勝率などを出す（runs=1000 char=rio で指定）
+npm run sim      # ボットに300ラン遊ばせて勝率などを出す（runs=1000 char=thief で指定）
 npm run docs     # docs/reference.md（データリファレンス）を作り直す
 npm run build    # dist/ に公開用ファイルを作る
 ```

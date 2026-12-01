@@ -96,7 +96,8 @@ export function describeEffect(c: Content, e: Effect, card: CardDef | null, cb?:
         which: word(`which.${which}`, which), value: v, duration: word(`duration.${e.duration ?? 'combat'}`, ''),
       });
     }
-    case 'repeat': return fill(tpl('repeat'), { times: fmtNum(e, 'times', 'plain'), effects: join(((e.effects as Effect[]) || []).map(x => describeEffect(c, x, card, cb, target)), '、') });
+    case 'channel': case 'evoke': case 'orbPassive': case 'removeOrb': case 'orbVar': case 'orbSlots': return describeOrbEffect(c, e);
+    case 'repeat': return fill(tpl('repeat'),{ times: fmtNum(e, 'times', 'plain'), effects: join(((e.effects as Effect[]) || []).map(x => describeEffect(c, x, card, cb, target)), '、') });
     case 'if': {
       const then = join(((e.then as Effect[]) || []).map(x => describeEffect(c, x, card, cb, target)), '、');
       const els = join(((e.else as Effect[]) || []).map(x => describeEffect(c, x, card, cb, target)), '、');
@@ -109,6 +110,47 @@ export function describeEffect(c: Content, e: Effect, card: CardDef | null, cb?:
       return fill(t, vals);
     }
   }
+}
+
+/* built-in wording for the orb effects, used when the pack's text table predates them */
+const ORB_TEXT: Record<string, string> = {
+  channel: '{orb}を生成する', 'channel.many': '{orb}を{count}個生成する',
+  evoke: '{which}{orbs}を{count}個発動する', 'evoke.all': '{orbs}をすべて発動する',
+  orbPassive: '{which}{orbs}{count}個の通常効果を起こす', 'orbPassive.all': '{orbs}すべての通常効果を起こす', 'orb.times': '（{times}回ずつ）',
+  removeOrb: '{which}{orbs}を{count}個消す', 'removeOrb.all': '{orbs}をすべて消す',
+  orbVar: 'このオーブの{name}が{add}増える', 'orbVar.other': '{which}{orbs}{count}個の{name}が{add}増える', 'orbVar.all': '{orbs}すべての{name}が{add}増える',
+  orbSlots: 'オーブの枠を{amount}増やす', 'orbSlots.minus': 'オーブの枠を{amount}減らす',
+};
+const ORB_WORDS: Record<string, string> = { 'orb.any': 'オーブ', 'orb.random': 'ランダムなオーブ', 'orbWhich.last': '新しい順に', 'orbWhich.random': 'ランダムな' };
+
+function describeOrbEffect(c: Content, e: Effect): Part[] {
+  const tpl = (k: string) => c.text.effects[k] ?? ORB_TEXT[k] ?? k;
+  const word = (k: string): Part => ({ t: c.text.ui[k] ?? ORB_WORDS[k] ?? '' });
+  const orbName = (id: unknown, fallback: string): Part => ({ t: id ? c.orbs.get(String(id))?.name ?? String(id) : word(fallback).t, k: 'kw' });
+  const which = String(e.which ?? (e.op === 'orbVar' ? 'this' : 'first'));
+  const times = e.times !== undefined && e.times !== 1 ? fill(tpl('orb.times'), { times: fmtNum(e, 'times', 'plain') }) : [];
+  const vals = { orbs: orbName(e.orb, 'orb.any'), which: which === 'first' || which === 'all' ? { t: '' } : word(`orbWhich.${which}`), count: fmtNum(e, 'count', 'plain') };
+  switch (e.op) {
+    case 'channel': {
+      const many = e.count !== undefined && e.count !== 1;
+      return fill(tpl(many ? 'channel.many' : 'channel'), { orb: orbName(e.orb, 'orb.random'), count: fmtNum(e, 'count', 'plain') });
+    }
+    case 'evoke': return [...fill(tpl(which === 'all' ? 'evoke.all' : 'evoke'), vals), ...times];
+    case 'orbPassive': return [...fill(tpl(which === 'all' ? 'orbPassive.all' : 'orbPassive'), vals), ...times];
+    case 'removeOrb': return fill(tpl(which === 'all' ? 'removeOrb.all' : 'removeOrb'), vals);
+    case 'orbVar': return fill(tpl(which === 'this' ? 'orbVar' : which === 'all' ? 'orbVar.all' : 'orbVar.other'), { ...vals, name: { t: String(e.name ?? '') }, add: fmtNum(e, 'add', 'plain') });
+    default: {
+      const neg = typeof e.amount === 'number' ? e.amount < 0 : String(e.amount ?? '').trim().startsWith('-');
+      return fill(tpl(neg ? 'orbSlots.minus' : 'orbSlots'), { amount: fmtNum(e, 'amount', 'plain', undefined, undefined, true) });
+    }
+  }
+}
+
+/** an orb's description outside combat: {keys} use the descVars with no focus etc. */
+export function orbDesc(c: Content, id: string): string {
+  const d = c.orbs.get(id); if (!d) return id;
+  const vars = Object.fromEntries(Object.entries(d.vars ?? {}).map(([k, v]) => [`orb.${k}`, v]));
+  return d.desc.replace(/\{(\w+)\}/g, (m, k) => d.descVars && k in d.descVars ? String(Math.floor(evalNum(d.descVars[k] as never, vars))) : m);
 }
 
 /** lines of the card's rules text (keywords last, like most card games) */
@@ -148,6 +190,9 @@ export function glossary(c: Content, card: CardDef): { name: string; desc: strin
   const walk = (list: Effect[]) => {
     for (const e of list) {
       if ((e.op === 'applyStatus' || e.op === 'removeStatus' || e.op === 'multiplyStatus') && e.status !== '$self') { const s = c.statuses.get(String(e.status)); if (s) add(s.name, s.desc.replace(/\{stacks\}/g, 'N')); }
+      if (e.op === 'channel' && e.orb) { const o = c.orbs.get(String(e.orb)); if (o) add(o.name, orbDesc(c, o.id).replace(/\n/g, '。')); }
+      if (e.op === 'channel' && c.text.keywords.channel) add(c.text.keywords.channel.name, c.text.keywords.channel.desc);
+      if ((e.op === 'evoke' || e.op === 'channel') && c.text.keywords.evoke) add(c.text.keywords.evoke.name, c.text.keywords.evoke.desc);
       if (e.op === 'addCard' && e.card !== '$self') { const d = c.cards.get(String(e.card)); if (d) add(d.name, describeCard(c, d).map(l => l.map(p => p.t).join('')).join('。')); }
       for (const k of ['effects', 'then', 'else']) if (Array.isArray(e[k])) walk(e[k] as Effect[]);
     }

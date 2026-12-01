@@ -16,7 +16,8 @@ export type Info =
   | { kind: 'card'; card: CardInst }
   | { kind: 'enemy'; uid: number }
   | { kind: 'player' }
-  | { kind: 'relic'; id: string };
+  | { kind: 'relic'; id: string }
+  | { kind: 'orbs' };
 
 export interface UiState {
   open: Set<string>;

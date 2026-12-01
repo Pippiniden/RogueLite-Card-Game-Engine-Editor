@@ -279,3 +279,13 @@ img { display: block; max-width: 100%; }
 [data-bind="charselect.list"] { justify-content: center; padding: 4px; }
 .cs-pick { width: 80px; height: 80px; flex: none; padding: 0; opacity: .55; border-color: #3a3f4d; }
 .cs-pick.on { opacity: 1; border-color: var(--accent, var(--c-ember)); box-shadow: 0 0 0 1px #000, 0 0 16px color-mix(in srgb, var(--accent, #e8913a) 60%, transparent); }
+
+/* ----- orbs (player.orbs): oldest on the left; the number is the orb's first description value ----- */
+.orb-row { display: flex; align-items: center; gap: 4px; --orb: 30px; }
+.orb { position: relative; flex: none; width: var(--orb); height: var(--orb); border-radius: 50%; cursor: pointer;
+  border: 2px solid var(--orb-c, #9fc6e8); background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.25), rgba(0,0,0,.35) 70%);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--orb-c, #9fc6e8) 55%, transparent); animation: orb-in .3s ease-out; }
+.orb img { position: absolute; inset: 2px; width: calc(100% - 4px); height: calc(100% - 4px); border-radius: 50%; object-fit: cover; }
+.orb b { position: absolute; right: -4px; bottom: -5px; font-size: 10px; line-height: 1; padding: 1px 3px; border-radius: 4px; background: #0b0c11; color: var(--c-ink); font-variant-numeric: tabular-nums; }
+.orb-empty { border-style: dashed; border-color: rgba(233,220,191,.28); background: none; box-shadow: none; cursor: default; animation: none; }
+@keyframes orb-in { from { scale: .3; opacity: 0; } }

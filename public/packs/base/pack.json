@@ -11,6 +11,7 @@
     "characters": "characters.json",
     "events": "events.json",
     "potions": "potions.json",
+    "orbs": "orbs.json",
     "rules": "rules.json",
     "vfx": "vfx.json",
     "theme": "theme.json",
@@ -20,7 +21,8 @@
   "layout": "layout.qlayout",
   "assets": "assets/manifest.json",
   "plugins": [
-    "plugins/example-effects.js"
+    "plugins/example-effects.js",
+    "plugins/monk.js"
   ],
   "styles": [
     "styles/custom.css"

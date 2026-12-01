@@ -65,7 +65,7 @@ export type EventName =
   | 'battleStart' | 'battleEnd' | 'turnStart' | 'turnEnd'
   | 'cardPlayed' | 'cardDrawn' | 'cardExhausted' | 'cardDiscarded' | 'shuffle'
   | 'attacked' | 'attackDealt' | 'damaged' | 'blockGained' | 'debuffApplied' | 'statusGained' | 'death'
-  | 'potionUsed';
+  | 'potionUsed' | 'orbChanneled' | 'orbEvoked';
 /** whose event fires the trigger, relative to the owner: self (default), opponent, ally, any */
 export type EventBy = 'self' | 'opponent' | 'ally' | 'any';
 export interface Trigger {
@@ -74,9 +74,37 @@ export interface Trigger {
   /** expression that must be non-zero, e.g. "amount > 0", "stacks <= 1", "card.type == 'attack'" is written as cardType */
   when?: string;
   /** simple conditions; all must hold */
-  if?: { cardType?: CardType; cardTypeNot?: CardType; every?: number; turn?: number };
+  if?: { cardType?: CardType; cardTypeNot?: CardType; every?: number; turn?: number; orb?: string };
   effects: Effect[];
 }
+
+/* ----- orbs ----- */
+/**
+ * An orb sits in one of the player's orb slots.
+ *  passive   runs on passiveOn (default turnEnd) while the orb is held, and when an effect triggers its passive
+ *  evoke     runs when the orb is evoked (pushed out by a new orb when the slots are full, or by an evoke effect)
+ *  triggers  extra reactions while held (any event, like a status)
+ *  vars      orb-local counters (read as orb.<name>, changed with the orbVar effect)
+ * In the effects of an orb, `self` is the player and orb.<name> / orb.index can be read.
+ */
+export interface OrbDef {
+  id: string;
+  name: string;
+  icon?: string;
+  /** description; {key} is replaced by the current value of descVars.key (e.g. "3 + self.focus") */
+  desc: string;
+  descVars?: Record<string, Num>;
+  passive?: Effect[];
+  passiveOn?: 'turnEnd' | 'turnStart';
+  evoke?: Effect[];
+  triggers?: Trigger[];
+  vars?: Record<string, number>;
+  /** not chosen by "channel a random orb" */
+  noRandom?: boolean;
+  /** accent colour (orb rim and placeholder) */
+  color?: string;
+}
+export interface OrbInst { uid: number; id: string; vars?: Record<string, number> }
 
 /**
  * Flags with engine meaning:
@@ -211,7 +239,7 @@ export interface CharacterDef {
   draw: number;
   deck: string[];
   relics: string[];
-  /** reward pools (cards and relics) this character draws from, e.g. ["hero", "colorless"] */
+  /** reward pools (cards and relics) this character draws from, e.g. ["warrior", "colorless"] */
   cardPools: string[];
   /** expression name → asset key (normal / hurt / pinch / happy …) */
   portrait: Record<string, string>;
@@ -226,6 +254,8 @@ export interface CharacterDef {
   potionSlots?: number;
   /** potions at the start of a run */
   potions?: string[];
+  /** orb slots at the start of each fight (0 / missing = no orbs) */
+  orbSlots?: number;
 }
 
 export type NodeType = 'battle' | 'elite' | 'rest' | 'treasure' | 'shop' | 'event' | 'boss';
@@ -383,7 +413,7 @@ export interface PackManifest {
   /** CSS files loaded after the built-in styles (see docs/css-guide.md) */
   styles?: string[];
 }
-export type ContentKind = 'cards' | 'statuses' | 'relics' | 'enemies' | 'encounters' | 'characters' | 'events' | 'potions' | 'rules' | 'vfx' | 'theme' | 'text' | 'audio';
+export type ContentKind = 'cards' | 'statuses' | 'relics' | 'enemies' | 'encounters' | 'characters' | 'events' | 'potions' | 'orbs' | 'rules' | 'vfx' | 'theme' | 'text' | 'audio';
 
 /* ===== Runtime state ===== */
 
@@ -433,6 +463,7 @@ export type CombatEvent =
   | { t: 'energy'; amount: number }
   | { t: 'relic'; relic: string }
   | { t: 'potion'; potion: string; slot: number }
+  | { t: 'orb'; action: 'channel' | 'evoke' | 'passive' | 'remove'; orb: string; uid: number }
   | { t: 'shuffle' }
   | { t: 'choice'; prompt: string }
   | { t: 'end'; result: 'won' | 'lost' };
