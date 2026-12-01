@@ -6,14 +6,8 @@
     "cards": "cards.json",
     "statuses": "statuses.json",
     "relics": "relics.json",
-    "characters": "characters.json"
+    "characters": "characters.json",
+    "orbs": "orbs.json"
   },
-  "layout": "layout.qlayout",
-  "assets": "assets/manifest.json",
-  "plugins": [
-    "plugins/kingdoms.js"
-  ],
-  "styles": [
-    "styles/kingdoms.css"
-  ]
+  "assets": "assets/manifest.json"
 }
