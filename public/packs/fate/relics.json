@@ -1,0 +1,12 @@
+[
+  {"id":"heptarchy_crown","name":"七王国の王冠","icon":"relic.heptarchy_crown","rarity":"starter","pools":["aethelstan"],"desc":"戦闘開始時、エセックスのサクスを1つ招来する","triggers":[{"on":"battleStart","effects":[{"op":"channel","orb":"essex"}]}]},
+  {"id":"aldhelm_scabbard","name":"聖アルドヘルムの鞘","icon":"relic.aldhelm_scabbard","rarity":"common","pools":["aethelstan"],"desc":"戦闘開始時、光の剣を2枚手札に加える","triggers":[{"on":"battleStart","effects":[{"op":"addCard","card":"light_sword","pile":"hand","count":2}]}]},
+  {"id":"wessex_dragon_banner","name":"ウェセックスの竜旗","icon":"relic.wessex_dragon_banner","rarity":"uncommon","pools":["aethelstan"],"desc":"戦闘開始時、ウェセックスの竜を1つ招来する","triggers":[{"on":"battleStart","effects":[{"op":"channel","orb":"wessex"}]}]},
+  {"id":"alfred_jewel","name":"アルフレッドの宝珠","icon":"relic.alfred_jewel","rarity":"rare","pools":["aethelstan"],"desc":"戦闘開始時、紋章の枠が1つ増え、王威を1得る","triggers":[{"on":"battleStart","effects":[{"op":"orbSlots","amount":1},{"op":"applyStatus","status":"royal_authority","stacks":1}]}]},
+  {"id":"throne_of_england","name":"全イングランドの玉座","icon":"relic.throne_of_england","rarity":"boss","pools":["aethelstan"],"desc":"毎ターンのエネルギー+1。戦闘開始時、紋章の枠が1つ減る。","modifiers":[{"stat":"energyPerTurn","op":"add","value":1}],"triggers":[{"on":"battleStart","effects":[{"op":"orbSlots","amount":-1}]}]},
+  {"id":"mumei_itto","name":"無銘一刀","icon":"relic.mumei_itto","rarity":"starter","pools":["raikou"],"desc":"戦闘に勝つとHPを6回復する","triggers":[{"on":"battleEnd","effects":[{"op":"heal","amount":6}]}]},
+  {"id":"seimei_amulet","name":"晴明の護符","icon":"relic.seimei_amulet","rarity":"common","pools":["raikou"],"desc":"戦闘開始時に結界を1得る","triggers":[{"on":"battleStart","effects":[{"op":"applyStatus","status":"artifact","stacks":1}]}]},
+  {"id":"shitenno_banner","name":"四天王の旗印","icon":"relic.shitenno_banner","rarity":"uncommon","pools":["raikou"],"desc":"戦闘開始時に雷気を6得る","triggers":[{"on":"battleStart","effects":[{"op":"applyStatus","status":"thunder_charge","stacks":6}]}]},
+  {"id":"douji_scabbard","name":"童子切の鞘","icon":"relic.douji_scabbard","rarity":"rare","pools":["raikou"],"desc":"戦闘開始時に同調が2上がる","triggers":[{"on":"battleStart","effects":[{"op":"applyStatus","status":"douji_sync","stacks":2}]}]},
+  {"id":"yasutsuna_true","name":"童子切安綱・真打","icon":"relic.yasutsuna_true","rarity":"boss","pools":["raikou"],"desc":"毎ターンのエネルギー+1。戦闘開始時に同調が4上がる。","modifiers":[{"stat":"energyPerTurn","op":"add","value":1}],"triggers":[{"on":"battleStart","effects":[{"op":"applyStatus","status":"douji_sync","stacks":4}]}]}
+]
