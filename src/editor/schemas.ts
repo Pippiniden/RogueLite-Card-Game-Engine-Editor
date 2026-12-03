@@ -66,6 +66,7 @@ export const KINDS: Record<ListKind, KindDef> = {
         { k: 'cond', key: 'playIf', label: '使える条件', help: '例: hand.attack == hand.count（手札がすべてアタック）' },
         { k: 'numMap', key: 'vars', label: 'カードの変数（初期値）', help: '効果「このカードの数値を変える」で増減し、式から card.名前 で読む' },
         { k: 'triggers', key: 'handTriggers', label: '手札にある間のトリガー', help: '火傷のように、ターン終了時に手札にあると効果がある時に使う（いまは turnEnd のみ）' },
+        { k: 'custom', render: obj => codexHide(obj) },
       ] },
     ],
   },
@@ -108,6 +109,7 @@ export const KINDS: Record<ListKind, KindDef> = {
         { k: 'float', key: 'discount', label: '値引きの割合', step: 0.05, help: '0.5 で半額。複数持つと掛け合わせ' },
         { k: 'int', key: 'removalPrice', label: 'カード削除の料金（固定）', optional: true, help: '空なら通常どおり（使うたびに上がる）' },
       ] },
+      { k: 'custom', render: obj => codexHide(obj) },
     ],
   },
 
@@ -125,6 +127,7 @@ export const KINDS: Record<ListKind, KindDef> = {
       { k: 'statusMap', key: 'statuses', label: '最初から持つ状態' },
       { k: 'custom', render: obj => movesEditor(obj) },
       { k: 'custom', render: obj => enemyFxEditor(obj) },
+      { k: 'custom', render: obj => codexHide(obj) },
     ],
   },
 
@@ -178,6 +181,7 @@ export const KINDS: Record<ListKind, KindDef> = {
       { k: 'effects', key: 'mapEffects', label: '戦闘の外での効果', run: true, help: '書くとマップ・ショップなどでも使える（回復・最大HPなど）' },
       { k: 'text', key: 'desc', label: '説明文（手書き）', multiline: true, help: '空なら効果から自動で作る' },
       { k: 'tags', key: 'pools', label: '出る主人公のプール', help: '空ならすべての主人公に出る', suggest: pools },
+      { k: 'custom', render: obj => codexHide(obj) },
     ],
   },
 
@@ -231,8 +235,13 @@ export const KINDS: Record<ListKind, KindDef> = {
 import { assetPicker } from './fields.ts';
 import { movesEditor, enemyFxEditor } from './enemy-editor.ts';
 import { varsEditor, pagesEditor } from './event-editor.ts';
-import { h, button, prompt } from './ui.ts';
+import { h, button, prompt, checkbox } from './ui.ts';
 import { touched } from './state.ts';
+/** codex: false hides the item from the in-game codex (rules → 図鑑とメニュー) */
+function codexHide(obj: Record<string, unknown>): HTMLElement {
+  return h('div', { class: 'fr' }, checkbox(obj.codex === false, '図鑑に載せない', v => { if (v) obj.codex = false; else delete obj.codex; touched(); }),
+    h('p', { class: 'help' }, 'テスト用・隠し要素など。ゲーム内の図鑑の一覧から外す'));
+}
 function portraitEditor(obj: Record<string, unknown>): HTMLElement {
   const p = (obj.portrait as Record<string, string>) ?? (obj.portrait = {});
   const box = h('div', { class: 'fr wide' }, h('label', null, '顔グラフィック（表情ごと）'));

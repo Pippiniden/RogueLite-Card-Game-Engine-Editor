@@ -353,6 +353,8 @@ const BUILTIN: Record<Exclude<WidgetName, RunWidgetName>, Widget> = {
   'title.portrait': { update(n, app) { const ch = char(app); if (!ch) return; paint(n.el, ch.id, () => { n.el.innerHTML = ''; n.el.classList.add('portrait', 'portrait-lg'); n.el.appendChild(img(app.content, ch.portrait.normal, ch.name)); }); } },
   'title.intro': { update(n, app) { const ch = char(app); if (!ch) return; paint(n.el, ch.id + (app.flag('multiChar') ? 'm' : ''), () => { n.el.innerHTML = app.flag('multiChar') ? esc(app.t('title.multiIntro', { n: app.playableCharacters().length })) : `<b>${esc(ch.title ?? '')} ${esc(ch.name)}</b><br>${esc(ch.intro ?? '')}`; }); } },
   'title.start': text(app => app.t('title.start')),
+  'menu.button': { update(n, app) { n.el.hidden = !app.flag('menu'); paint(n.el, 'menu', () => { n.el.innerHTML = '<span class="burger"><i></i><i></i><i></i></span>'; n.el.setAttribute('aria-label', app.t('menu.title')); }); } },
+  'codex.button': { update(n, app) { n.el.hidden = !app.flag('codex'); paint(n.el, 'codex', () => { n.el.textContent = app.content.text.ui['codex.title'] ?? '図鑑'; }); } },
   'sound.toggle': { update(n, app) { paint(n.el, String(app.sound.muted), () => { n.el.innerHTML = `<span class="snd ${app.sound.muted ? 'off' : 'on'}"></span>`; n.el.setAttribute('aria-label', app.t(app.sound.muted ? 'sound.off' : 'sound.on')); }); } },
 
   'charselect.title': text(app => app.t('charselect.title')),

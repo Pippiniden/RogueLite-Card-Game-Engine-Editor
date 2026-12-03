@@ -1,4 +1,5 @@
 import { storageKey, type Content } from '../engine/content.ts';
+import { settings } from './settings.ts';
 
 /* ===== Sound: sound effects by moment name, music by screen (audio.json).
    A moment or track without a file is simply silent. Browsers only allow sound after the first tap. */
@@ -37,7 +38,7 @@ export class Sound {
   }
   private vol(kind: 'se' | 'bgm', key: string) {
     const v = this.c.audio.volume ?? {};
-    return (v.master ?? 1) * (v[kind] ?? (kind === 'se' ? 0.8 : 0.5)) * (this.c.audio.tracks?.[key]?.volume ?? 1);
+    return (v.master ?? 1) * (v[kind] ?? (kind === 'se' ? 0.8 : 0.5)) * (this.c.audio.tracks?.[key]?.volume ?? 1) * settings()[kind];
   }
 
   /** play a sound effect by moment name (audio.json → se) or directly by asset key */
@@ -76,6 +77,11 @@ export class Sound {
     const s = this.bgmSrc, g = this.bgmGain;
     if (s && g && this.ctx) { g.gain.linearRampToValueAtTime(0, this.ctx.currentTime + 0.4); setTimeout(() => { try { s.stop(); } catch { /* already stopped */ } }, 450); }
     this.bgmSrc = null; this.bgmGain = null;
+  }
+
+  /** the player moved a volume slider: apply it to the music that is playing */
+  applyVolume() {
+    if (this.bgmGain && this.ctx && this.bgmKey) this.bgmGain.gain.setTargetAtTime(this.vol('bgm', this.bgmKey), this.ctx.currentTime, 0.05);
   }
 
   toggle() {

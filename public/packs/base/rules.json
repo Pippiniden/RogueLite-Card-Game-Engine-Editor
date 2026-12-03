@@ -215,5 +215,30 @@
       "name": "第二幕 沈んだ大書庫",
       "healPercent": 75
     }
-  ]
+  ],
+  "ui": {
+    "codex": {
+      "enabled": true,
+      "tabs": [
+        "cards",
+        "relics",
+        "potions",
+        "enemies"
+      ],
+      "discovery": false,
+      "fromTitle": true,
+      "fromMenu": true
+    },
+    "menu": {
+      "enabled": true,
+      "speeds": [
+        1,
+        1.5,
+        2,
+        3
+      ],
+      "volume": true,
+      "quit": true
+    }
+  }
 }

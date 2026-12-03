@@ -9,6 +9,8 @@ import { Sound } from './audio.ts';
 import { backgroundFor } from './skins.ts';
 import { actDef } from '../engine/run.ts';
 import type { ScreenId } from './registry-names.ts';
+import { SysUi } from './menu.ts';
+import { loadSettings, uiRules } from './settings.ts';
 
 /* ===== App: owns the current screen, the run, the battle and the UI state ===== */
 
@@ -54,6 +56,8 @@ export class App {
   stage: HTMLElement;
   vfx: Vfx;
   sound: Sound;
+  /** the ☰ menu and the codex, drawn over every screen */
+  sys: SysUi;
   run: RunState | null = null;
   combat: Combat | null = null;
   /** the battle state currently on screen (lags behind `combat` while frames play) */
@@ -70,8 +74,10 @@ export class App {
     this.content = content;
     this.layout = layout;
     this.stage = stage;
+    loadSettings(content);
     this.vfx = new Vfx(content.vfx, stage);
     this.sound = new Sound(content);
+    this.sys = new SysUi(this);
     this.ui = { open: new Set(), info: null, banner: '', face: 'normal', selected: null, pile: 'draw', busy: false, restDone: false, charId: this.playableCharacters()[0]?.id ?? '', picked: new Set(), tab: 'cards', shopItem: null, shopSay: '', actBanner: false, potion: null, potionTarget: null, relicPick: false };
   }
 
@@ -111,6 +117,7 @@ export class App {
       this.close(id);
     }));
     this.refresh();
+    this.sys.discover();
     this.sound.bgm(id === 'BATTLE' ? this.battleMusic() : act.bgm?.[id] ?? id);
     if (id === 'MAP' && this.ui.actBanner) { this.ui.actBanner = false; this.banner(this.t('act.start', { name: act.name }), 1800); }
   }
@@ -125,7 +132,7 @@ export class App {
     if (!specs.length) return;
     n.el.classList.add('q-tap');
     n.el.addEventListener('click', ev => {
-      if (this.ui.busy && !['open', 'close', 'showPile', 'toggleSound'].includes(specs[0].action)) return;
+      if (this.ui.busy && !['open', 'close', 'showPile', 'toggleSound', 'openMenu', 'openCodex'].includes(specs[0].action)) return;
       ev.stopPropagation();
       this.sound.se('click');
       for (const s of specs) this.dispatch(s.action, s.args, s.target);
@@ -176,6 +183,8 @@ export class App {
       case 'potion': return this.ui.potion !== null;
       case 'relicChoice': return this.ui.relicPick && !!this.run?.pending?.relicChoices && !this.run.pending.relicTaken;
       case 'multiAct': return (this.content.rules.acts?.length ?? 1) > 1;
+      case 'menu': return uiRules(this.content).menu;
+      case 'codex': return uiRules(this.content).codexFromTitle;
       default: return name.startsWith('tab:') ? this.ui.tab === name.slice(4) : false;
     }
   }
@@ -225,6 +234,7 @@ export class App {
   /* ----- save ----- */
   save() {
     if (!this.run) return;
+    this.sys.discover();
     const t = JSON.stringify(this.run);
     if (this.embedded) { this.memorySave = t; return; }
     try { localStorage.setItem(storageKey(this.content, 'run-v1'), t); } catch { /* storage may be unavailable */ }

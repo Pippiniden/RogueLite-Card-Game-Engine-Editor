@@ -62,6 +62,46 @@ function actsCard(): HTMLElement {
     h('p', { class: 'help' }, 'ボスを倒すと次の幕へ進みます（最後の幕のボスでクリア）。遭遇とイベントは「出る幕」で幕を選びます（選ばなければすべての幕）。空欄の数値はマップの設定と同じ。'),
     box);
 }
+/** rules.ui: the in-game codex and the ☰ menu (src/game/menu.ts) */
+function uiCard(): HTMLElement {
+  const R = 'rules' as const;
+  const on = (path: string[], def = true) => { const v = val(R, path); return v === undefined ? def : !!v; };
+  const chk = (path: string[], label: string, def = true, redraw?: () => void) => checkbox(on(path, def), label, v => { put(R, path, v); redraw?.(); });
+  const TABS: [string, string][] = [['cards', 'カード'], ['relics', 'レリック'], ['potions', 'ポーション'], ['enemies', '敵']];
+  const box = h('div');
+  const draw = () => {
+    clear(box);
+    const tabs = (val(R, ['ui', 'codex', 'tabs']) as string[] | undefined) ?? TABS.map(([k]) => k);
+    const codexOn = on(['ui', 'codex', 'enabled']), menuOn = on(['ui', 'menu', 'enabled']);
+    const speeds = (val(R, ['ui', 'menu', 'speeds']) as number[] | undefined) ?? [1, 1.5, 2, 3];
+    const grp = (...kids: (HTMLElement | null)[]) => h('div', { class: 'fields' }, ...kids.filter((x): x is HTMLElement => !!x));
+    box.append(
+      h('h4', { style: { margin: '4px 0 6px' } }, '図鑑'),
+      grp(
+      row('', chk(['ui', 'codex', 'enabled'], '図鑑を使う', true, draw), 'カード・レリック・ポーション・敵を一覧で見られる。切るとタイトルの図鑑ボタンとメニューの項目が消える'),
+      codexOn ? row('載せる種類', h('div', { class: 'inline' }, TABS.map(([k, l]) => checkbox(tabs.includes(k), l, v => {
+        const next = TABS.map(([t]) => t).filter(t => t === k ? v : tabs.includes(t));
+        put(R, ['ui', 'codex', 'tabs'], next); draw();
+      }))), '個別に外す時は各項目の「図鑑に載せない」') : null,
+      codexOn ? row('', chk(['ui', 'codex', 'discovery'], '出会ったものだけ見せる', false), '遊んで出会うまでは「？？？」。記録はプレイヤーの端末に残る') : null,
+      codexOn ? row('開ける場所', h('div', { class: 'inline' }, chk(['ui', 'codex', 'fromTitle'], 'タイトル'), chk(['ui', 'codex', 'fromMenu'], '☰ メニュー'))) : null),
+      h('h4', { style: { margin: '16px 0 6px' } }, '☰ メニュー'),
+      grp(
+      row('', chk(['ui', 'menu', 'enabled'], 'メニューを使う', true, draw), '切るとレイアウトのメニューボタン（bind="menu.button"）が隠れる'),
+      menuOn ? row('ゲームスピードの選択肢', input(speeds.join(', '), v => {
+        const list = v.split(/[,、\s]+/).map(Number).filter(n => n > 0);
+        put(R, ['ui', 'menu', 'speeds'], list);
+      }, { class: 'mono', placeholder: '1, 1.5, 2, 3' }), '倍率をカンマ区切りで。1つ以下ならスピード設定は出ない。戦闘の間と演出が速くなる') : null,
+      menuOn ? row('', chk(['ui', 'menu', 'volume'], '音量（音楽・効果音）')) : null,
+      menuOn ? row('', chk(['ui', 'menu', 'quit'], '「タイトルへ戻る（保存）」')) : null),
+      h('div', { class: 'btnrow' }, button('▶ タイトルで試す', () => playtest({ screen: 'TITLE' }), 'sm')),
+    );
+  };
+  draw();
+  return h('section', { class: 'box' }, h('h3', null, '図鑑とメニュー'),
+    h('p', { class: 'help' }, 'ゲーム中に出すかどうかと中身を決めます。図鑑とメニューは画面の上に重ねて出るので、レイアウトには開くボタン（openCodex / openMenu）だけを置きます。'),
+    box);
+}
 const NODE_KINDS: [string, string][] = [['battle', '戦闘'], ['event', '？'], ['elite', 'エリート'], ['rest', '焚き火'], ['shop', 'ショップ']];
 export function rulesSection(): HTMLElement {
   const R = 'rules' as const;
@@ -126,6 +166,7 @@ export function rulesSection(): HTMLElement {
       row('レアリティ比', h('div', { class: 'inline' }, ['common', 'uncommon', 'rare'].map(k => h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, k), numIn(R, ['potions', 'rarity', k], { min: 0 }))))),
       row('ショップに並ぶ数', numIn(R, ['potions', 'shop', 'count'], { min: 0 })),
       row('ショップの値段', h('div', { class: 'inline' }, ['common', 'uncommon', 'rare'].map(k => h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, k), pair(['potions', 'shop', 'price', k]))))))),
+    uiCard(),
     card('敵の大きさ（敵の配置領域の高さに対する割合）', h('div', { class: 'inline' }, ['small', 'medium', 'large', 'boss'].map(k => h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, k), numIn(R, ['sizes', k], { step: 0.02 }))))),
     card('陣形（敵の足元の位置。x・y は敵の配置領域の 0〜1）', form()));
 }

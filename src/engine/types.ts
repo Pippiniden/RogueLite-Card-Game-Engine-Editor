@@ -44,6 +44,8 @@ export interface CardDef {
   upgrade?: Partial<Pick<CardDef, 'name' | 'cost' | 'effects' | 'keywords' | 'target' | 'text' | 'playIf' | 'art'>>;
   /** reward pools this card belongs to (a character draws rewards from its cardPools) */
   pools?: string[];
+  /** false = not listed in the codex */
+  codex?: boolean;
   art?: string;                 // asset key
   /** optional description; {0}, {1}… are the computed amounts of effects[0], effects[1]… */
   text?: string;
@@ -145,6 +147,8 @@ export interface RelicDef {
   desc: string;
   /** pools the relic can appear in; empty = every character */
   pools?: string[];
+  /** false = not listed in the codex */
+  codex?: boolean;
   modifiers?: Modifier[];
   triggers?: Trigger[];
   /** run-level effects when picked up (the same effects as events) */
@@ -174,6 +178,8 @@ export interface EnemyDef {
   ai: AiDef;
   /** statuses the enemy starts with */
   statuses?: Record<string, number>;
+  /** false = not listed in the codex */
+  codex?: boolean;
 }
 
 export interface EncounterDef {
@@ -205,6 +211,8 @@ export interface PotionDef {
   desc?: string;
   /** reward pools (like relics); empty = every character */
   pools?: string[];
+  /** false = not listed in the codex */
+  codex?: boolean;
 }
 export interface PotionRules {
   /** belt size at the start of a run */
@@ -292,6 +300,34 @@ export interface Rules {
   acts?: ActDef[];
   formations: Record<string, { x: number; y: number; scale?: number }[]>;
   sizes: Record<EnemySize, number>;
+  /** in-game menu (☰) and codex; missing = both on with every option */
+  ui?: UiRules;
+}
+
+export type CodexTab = 'cards' | 'relics' | 'potions' | 'enemies';
+export interface UiRules {
+  /** the codex (図鑑): every card / relic / potion / enemy, opened from the title or the menu */
+  codex?: {
+    enabled?: boolean;
+    /** tabs in order; missing = all four */
+    tabs?: CodexTab[];
+    /** true = only what the player has met so far is shown (the rest is "？？？") */
+    discovery?: boolean;
+    /** show the codex button on the title screen (needs a button with on="tap: openCodex") */
+    fromTitle?: boolean;
+    /** show the codex in the ☰ menu */
+    fromMenu?: boolean;
+  };
+  /** the ☰ menu (settings) */
+  menu?: {
+    enabled?: boolean;
+    /** game speed choices; missing = [1, 1.5, 2, 3]; [] hides the setting */
+    speeds?: number[];
+    /** music / sound volume sliders */
+    volume?: boolean;
+    /** "back to title" (the run is saved) */
+    quit?: boolean;
+  };
 }
 
 export interface ShopRules {

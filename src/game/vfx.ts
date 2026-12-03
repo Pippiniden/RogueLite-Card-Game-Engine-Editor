@@ -1,4 +1,5 @@
 import type { VfxPresets, VfxStep } from '../engine/types.ts';
+import { speed } from './settings.ts';
 
 /* Effect presets from vfx.json, played with the Web Animations API.
    New "fx" kinds are added in FX below; the data decides which preset each moment uses. */
@@ -44,7 +45,8 @@ export class Vfx {
     if (!steps) return;
     for (const s of steps) {
       if (reduce() && s.fx !== 'dissolve' && s.fx !== 'vignette') continue;
-      FX[s.fx]?.(el, s, this.stage);
+      const a = FX[s.fx]?.(el, s, this.stage);
+      if (a && speed() !== 1) a.playbackRate = speed();
     }
   }
   /** floating number / word over an element */
@@ -58,7 +60,7 @@ export class Vfx {
     f.style.left = `${(r.left + r.width / 2 - sr.left) / scale}px`;
     f.style.top = `${(r.top + r.height * 0.35 - sr.top) / scale}px`;
     this.stage.appendChild(f);
-    const a = f.animate([{ translate: '-50% 0', opacity: 0, scale: '0.6' }, { translate: '-50% -18px', opacity: 1, scale: '1.15', offset: 0.2 }, { translate: '-50% -54px', opacity: 0, scale: '1' }], { duration: 900, easing: 'ease-out' });
+    const a = f.animate([{ translate: '-50% 0', opacity: 0, scale: '0.6' }, { translate: '-50% -18px', opacity: 1, scale: '1.15', offset: 0.2 }, { translate: '-50% -54px', opacity: 0, scale: '1' }], { duration: 900 / speed(), easing: 'ease-out' });
     a.onfinish = () => f.remove();
   }
 }

@@ -58,6 +58,8 @@ const BUILTIN: Record<Exclude<ActionName, 'open' | 'close' | RunActionName>, Act
     app.refresh();
   },
   toggleSound(app) { app.sound.toggle(); app.refresh(); },
+  openMenu(app) { app.sys.openMenu(); return false; },
+  openCodex(app, args) { app.sys.openCodex(args[0] as never); return false; },
 };
 
 export const ACTIONS: Record<string, Action> = { ...BUILTIN };

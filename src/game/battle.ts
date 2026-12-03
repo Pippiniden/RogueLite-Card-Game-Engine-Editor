@@ -2,10 +2,12 @@ import type { App } from './app.ts';
 import type { Frame } from '../engine/combat.ts';
 import { startCombat, finishCombat } from '../engine/run.ts';
 import type { CombatEvent } from '../engine/types.ts';
+import { scaled } from './settings.ts';
 
 /* ===== Battle flow on screen: play the engine's frames with effects and sound, handle input ===== */
 
-const sleep = (ms: number) => new Promise(r => setTimeout(r, matchMedia('(prefers-reduced-motion: reduce)').matches ? Math.min(ms, 120) : ms));
+/** waits at the player's game speed (☰ menu) */
+const sleep = (ms: number) => new Promise(r => setTimeout(r, scaled(matchMedia('(prefers-reduced-motion: reduce)').matches ? Math.min(ms, 120) : ms)));
 
 export function beginBattle(app: App) {
   const cb = startCombat(app.content, app.run!);
@@ -108,7 +110,7 @@ async function playFrame(app: App, f: Frame) {
         break;
       }
       case 'turn':
-        app.banner(ev.side === 'enemy' ? app.t('battle.enemyTurn') : app.t('battle.turn', { n: ev.turn }), 700);
+        app.banner(ev.side === 'enemy' ? app.t('battle.enemyTurn') : app.t('battle.turn', { n: ev.turn }), scaled(700));
         app.sound.se('turn');
         wait = Math.max(wait, ev.side === 'enemy' ? 600 : 450);
         break;

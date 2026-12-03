@@ -824,6 +824,8 @@ orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数
 | `title.intro` | 主人公の紹介 |
 | `title.start` | 「はじめから」ボタンの文字 |
 | `sound.toggle` | 音のオン・オフ |
+| `menu.button` | ☰ メニューのボタン（on="tap: openMenu"。rules.json → ui.menu が切ってあれば隠れる） |
+| `codex.button` | 図鑑のボタン（on="tap: openCodex"。rules.json → ui.codex で切ってあれば隠れる） |
 | `charselect.title` | 主人公選択の見出し |
 | `charselect.art` | 選んでいる主人公の絵 |
 | `charselect.name` | 名前と肩書 |
@@ -911,6 +913,8 @@ orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数
 | `leaveNode` | マップへ戻る |
 | `restHeal` | 焚き火で休む |
 | `toggleSound` | 音のオン・オフ |
+| `openMenu` | ☰ メニュー（ゲームスピード・音量・図鑑・タイトルへ）を開く |
+| `openCodex` | 図鑑を開く（openCodex(cards\|relics\|potions\|enemies) で最初のタブ） |
 | `shopTab` | ショップのタブを切り替える（shopTab(cards\|other)） |
 | `shopBuy` | 確認中の品物を買う |
 | `shopCancel` | 購入確認を閉じる |
