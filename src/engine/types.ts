@@ -302,6 +302,35 @@ export interface Rules {
   sizes: Record<EnemySize, number>;
   /** in-game menu (☰) and codex; missing = both on with every option */
   ui?: UiRules;
+  /** difficulty levels unlocked by winning; missing / empty = no ascension */
+  ascension?: AscensionRules;
+}
+
+export type EnemyPool = EncounterDef['pool'];
+/** one ascension level. Levels stack: level N applies levels[0] … levels[N-1].
+ *  Percentages multiply (two levels of 110 = 121%). */
+export interface AscensionLevel {
+  name: string;
+  desc?: string;
+  /** rules.json changes (deep-merged in level order), e.g. { "map": { "weights": { "elite": 16 } } } */
+  rules?: Record<string, unknown>;
+  /** enemy max HP %, by encounter pool */
+  enemyHp?: Partial<Record<EnemyPool, number>>;
+  /** enemy attack damage % (before strength), by encounter pool */
+  enemyDamage?: Partial<Record<EnemyPool, number>>;
+  /** % of max HP the run starts with */
+  startHp?: number;
+  /** added to max HP at the start (negative = less) */
+  maxHp?: number;
+  /** cards added to the starting deck */
+  startCards?: string[];
+  /** % applied to the HP healed when a new act starts */
+  actHealPercent?: number;
+  /** shop price % */
+  shopPrice?: number;
+}
+export interface AscensionRules {
+  levels: AscensionLevel[];
 }
 
 export type CodexTab = 'cards' | 'relics' | 'potions' | 'enemies';
@@ -579,5 +608,7 @@ export interface RunState {
   /** how many times a card was removed at a shop (raises the price) */
   removals?: number;
   seenEvents?: string[];
+  /** ascension level (missing = 0) */
+  asc?: number;
   stats: { floors: number; kills: number; elites: number; startedAt: string };
 }

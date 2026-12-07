@@ -1,9 +1,10 @@
 import type { Content } from './content.ts';
 import { cardView } from './content.ts';
-import type { CardDef, CardInst, Combatant, CombatEvent, Effect, StatName, TargetSel, Trigger, EventName, Intent, OrbInst } from './types.ts';
+import type { CardDef, CardInst, Combatant, CombatEvent, Effect, StatName, TargetSel, Trigger, EventName, Intent, OrbInst, EnemyPool } from './types.ts';
 import { Rng } from './rng.ts';
 import { evalNum, evalCond } from './expr.ts';
 import { EFFECTS, type EffectCtx, type ChoiceReq } from './effects.ts';
+import { ascMods, clampAsc } from './ascension.ts';
 
 export interface CombatSetup {
   charId: string;
@@ -15,6 +16,10 @@ export interface CombatSetup {
   seeds: { battle: number; ai: number };
   /** potion belt (null = empty slot) */
   potions?: (string | null)[];
+  /** ascension level (enemy HP / damage, `asc` in expressions) */
+  asc?: number;
+  /** the encounter's pool: which ascension modifiers apply */
+  pool?: EnemyPool;
 }
 
 /** what the screen needs after each step; plain data so it can be cloned and replayed */
@@ -51,6 +56,10 @@ export class Combat {
   content: Content;
   rng: Rng;
   ai: Rng;
+  /** ascension level */
+  asc: number;
+  /** enemy attack damage multiplier from ascension */
+  private enemyDamageMul: number;
   player: Combatant;
   enemies: Combatant[] = [];
   relics: string[];
@@ -85,6 +94,9 @@ export class Combat {
     this.content = content;
     this.rng = new Rng(s.seeds.battle);
     this.ai = new Rng(s.seeds.ai);
+    this.asc = clampAsc(content, s.asc ?? 0);
+    const am = ascMods(content, this.asc), pool = s.pool ?? 'normal';
+    this.enemyDamageMul = am.enemyDamage[pool];
     const ch = content.characters.get(s.charId)!;
     this.player = { uid: 1, side: 'player', def: s.charId, name: ch.name, hp: s.hp, maxHp: s.maxHp, block: 0, statuses: {}, alive: true, hpLostThisTurn: 0 };
     this.maxEnergy = ch.energy;
@@ -94,7 +106,7 @@ export class Combat {
     this.potions = [...(s.potions ?? [])];
     s.enemies.forEach((id, i) => {
       const d = content.enemies.get(id)!;
-      const hp = this.ai.int(d.hp[0], d.hp[1]);
+      const hp = Math.max(1, Math.round(this.ai.int(d.hp[0], d.hp[1]) * am.enemyHp[pool]));
       this.enemies.push({ uid: 10 + i, side: 'enemy', def: id, name: d.name, hp, maxHp: hp, block: 0, statuses: { ...(d.statuses || {}) }, alive: true, history: [], hpLostThisTurn: 0 });
     });
     const deck = s.deck.map(c => ({ ...c, vars: c.vars ? { ...c.vars } : undefined }));
@@ -268,7 +280,7 @@ export class Combat {
   exprVars(ctx: Pick<EffectCtx, 'source' | 'target' | 'vars' | 'card' | 'cardDef' | 'orb'>): Record<string, number> {
     const v: Record<string, number> = {
       ...ctx.vars,
-      turn: this.turn, energy: this.energy,
+      turn: this.turn, energy: this.energy, asc: this.asc,
       'hand.count': this.hand.length, hand: this.hand.length,
       'draw.count': this.drawPile.length, 'discard.count': this.discard.length, 'exhaust.count': this.exhaustPile.length,
       enemies: this.enemies.filter(e => e.alive).length,
@@ -624,6 +636,8 @@ export class Combat {
     return Math.min(cap, Math.floor((base + add) * mul));
   }
   private calcAttack(src: Combatant, t: Combatant | undefined, base: number, strengthMul = 1): number {
+    // ascension: enemy attacks hit harder (before strength)
+    if (src.side === 'enemy' && this.enemyDamageMul !== 1) base = Math.round(base * this.enemyDamageMul);
     // strength-like additive modifiers can be scaled per card (Heavy Blade)
     let add = 0, mul = 1, cap = Infinity;
     const vars = this.exprVars({ source: src, target: t, vars: {} });

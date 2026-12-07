@@ -3,6 +3,7 @@ import type { CardDef, CodexTab } from '../engine/types.ts';
 import { storageKey } from '../engine/content.ts';
 import { glossary } from '../engine/describe.ts';
 import { potionText } from '../engine/run-effects.ts';
+import { ascensionLevels } from '../engine/ascension.ts';
 import { renderCard } from './cards.ts';
 import { assetUrl, img } from './assets.ts';
 import { esc } from './widgets.ts';
@@ -157,6 +158,17 @@ export class SysUi {
       const mute = this.btn(a.sound.muted ? this.t('menu.unmute', '音を出す') : this.t('menu.mute', '音を消す'), () => { a.sound.toggle(); a.refresh(); this.draw(); }, 'sys-mute');
       mute.classList.toggle('on', a.sound.muted);
       section(this.t('menu.sound', '音'), slider('bgm', this.t('menu.bgm', '音楽')), slider('se', this.t('menu.se', '効果音')), mute);
+    }
+
+    const asc = a.run?.asc ?? 0;
+    if (asc && a.screen?.id !== 'TITLE') {
+      const ul = document.createElement('ul'); ul.className = 'sys-asc';
+      ascensionLevels(a.content).slice(0, asc).forEach((L, i) => {
+        const li = document.createElement('li');
+        li.innerHTML = `<b>${i + 1}</b><span>${esc(L.name)}${L.desc ? `<small>${esc(L.desc)}</small>` : ''}</span>`;
+        ul.appendChild(li);
+      });
+      section(this.t('menu.ascension', 'アセンション {n}', { n: asc }), ul);
     }
 
     const links = document.createElement('div'); links.className = 'sys-links';

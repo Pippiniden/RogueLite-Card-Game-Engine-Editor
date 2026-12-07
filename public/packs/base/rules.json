@@ -216,6 +216,94 @@
       "healPercent": 75
     }
   ],
+  "ascension": {
+    "levels": [
+      {
+        "name": "精鋭の巣",
+        "desc": "エリートが出やすくなる",
+        "rules": {
+          "map": {
+            "weights": {
+              "elite": 16
+            }
+          }
+        }
+      },
+      {
+        "name": "鋭い牙",
+        "desc": "通常の敵の攻撃力+10%",
+        "enemyDamage": {
+          "normal": 110
+        }
+      },
+      {
+        "name": "強者の牙",
+        "desc": "エリートとボスの攻撃力+10%",
+        "enemyDamage": {
+          "elite": 110,
+          "boss": 110
+        }
+      },
+      {
+        "name": "疲れの残る旅",
+        "desc": "幕の始まりの回復量が75%に",
+        "actHealPercent": 75
+      },
+      {
+        "name": "頑強な群れ",
+        "desc": "すべての敵のHP+10%",
+        "enemyHp": {
+          "normal": 110,
+          "elite": 110,
+          "boss": 110
+        }
+      },
+      {
+        "name": "登攀者の枷",
+        "desc": "呪い「登攀者の枷」を持って始まる",
+        "startCards": [
+          "ascenders_bane"
+        ]
+      },
+      {
+        "name": "細い帯",
+        "desc": "ポーション枠-1・強化済みカードが出にくい",
+        "rules": {
+          "potions": {
+            "slots": 2
+          },
+          "rewards": {
+            "upgradedChance": 0.025
+          }
+        }
+      },
+      {
+        "name": "高騰",
+        "desc": "ショップ+10%・ボスのゴールド減少",
+        "shopPrice": 110,
+        "rules": {
+          "rewards": {
+            "gold": {
+              "boss": [
+                70,
+                80
+              ]
+            }
+          }
+        }
+      },
+      {
+        "name": "削れた体",
+        "desc": "最大HP-5・HP90%で始まる",
+        "maxHp": -5,
+        "startHp": 90
+      },
+      {
+        "name": "深淵の怒り",
+        "desc": "ボスの行動が激しくなる"
+      }
+    ]
+  },
   "ui": {
     "codex": {
       "enabled": true,

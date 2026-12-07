@@ -48,6 +48,7 @@ export const WIDGET_INFO = {
   'charselect.name': '名前と肩書',
   'charselect.info': '紹介と初期ステータス',
   'charselect.list': '主人公の一覧（タップで選ぶ）',
+  'charselect.ascension': 'アセンション（難易度）の選択。◀▶で切り替え、そのレベルの内容を表示。rules.json → ascension が無ければ隠れる',
   'player.face': '主人公の顔（表情が変わる）',
   'player.name': '主人公の名前',
   'player.hp': 'HPゲージ',

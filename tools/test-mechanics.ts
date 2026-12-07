@@ -10,6 +10,7 @@ import { lintCss, cssStarter } from '../src/engine/css-guide.ts';
 import { registerRunEffect, runRunEffects, makeShop, buyCard, startRemoval, resolveChoice, removalPrice, shopPrice, startEvent, eventOptions, chooseEventOption, applyPick, makeCtx } from '../src/engine/run-effects.ts';
 import { Rng } from '../src/engine/rng.ts';
 import { evalNum } from '../src/engine/expr.ts';
+import { rulesOf, ascMods } from '../src/engine/ascension.ts';
 import type { CardInst, CardDef, EnemyDef } from '../src/engine/types.ts';
 
 const { content: c } = await loadNodeContent();
@@ -425,6 +426,41 @@ const fireEv = (cb: Combat, ev: string) => (cb as unknown as { fire(e: string, s
   fireEv(cb, 'turnEnd');
   expect('ターン終了の通常効果は自動で選ぶ', [cb.choice, cb.exhaustPile.length], [null, 2]);
   c.orbs.delete('t_orb'); c.cards.delete('t_evoke');
+}
+
+/* ----- ascension ----- */
+{
+  const lv = c.rules.ascension?.levels ?? [];
+  const saved = c.rules.ascension;
+  c.rules.ascension = { levels: [
+    { name: 'a1', rules: { map: { weights: { elite: 99 } } } },
+    { name: 'a2', enemyHp: { normal: 110 }, enemyDamage: { normal: 110 } },
+    { name: 'a3', enemyHp: { normal: 110 } },
+    { name: 'a4', maxHp: -5, startHp: 50, startCards: ['wound'], rules: { potions: { slots: 1 } } },
+    { name: 'a5', actHealPercent: 50, shopPrice: 120 },
+  ] };
+  const base = c.rules.map.weights.elite;
+  expect('アセンション: ルール差分は元の rules を変えない', [rulesOf(c, 1).map.weights.elite, c.rules.map.weights.elite, rulesOf(c, 0) === c.rules], [99, base, true]);
+  expect('アセンション: 倍率は掛け算で重なる', Math.round(ascMods(c, 3).enemyHp.normal * 100), 121);
+  expect('アセンション: レベルは上限で止まる', ascMods(c, 99).level, 5);
+  const ch = c.characters.get(char)!;
+  const r0 = newRun(c, char, 7), r4 = newRun(c, char, 7, 4);
+  expect('アセンション: 開始時の最大HP・HP・呪い・ポーション枠', [r4.asc, r4.maxHp, r4.hp, r4.deck.length - r0.deck.length, r4.deck.at(-1)!.id, r4.potions!.length],
+    [4, ch.hp - 5, Math.round((ch.hp - 5) * 0.5), 1, 'wound', 1]);
+  expect('アセンション0は今までどおり', [r0.asc, r0.maxHp, r0.hp], [undefined, ch.hp, ch.hp]);
+  const fight = (asc: number, pool: 'normal' | 'elite') => { const cb = new Combat(c, { charId: char, hp: 70, maxHp: 70, deck: [], relics: [], enemies: ['dummy'], seeds: { battle: 1, ai: 1 }, asc, pool }); cb.start(); return cb; };
+  const n2 = fight(2, 'normal'), e2 = fight(2, 'elite');
+  expect('アセンション: 通常敵のHPと攻撃', [n2.enemies[0].maxHp, n2.intentInfo(n2.enemies[0])?.damage], [110, 11]);
+  expect('アセンション: 別の pool には効かない', [e2.enemies[0].maxHp, e2.intentInfo(e2.enemies[0])?.damage], [100, 10]);
+  expect('アセンション: 式の asc', n2.exprVars({ source: n2.player, vars: {} }).asc, 2);
+  const r5 = newRun(c, char, 7, 5);
+  expect('アセンション: ショップ価格', shopPrice(c, r5, 100), 120);
+  r5.hp = r5.maxHp - 40; const before = r5.hp;
+  startAct(c, r5, 1);
+  const pct = (c.rules.acts?.[1]?.healPercent ?? 100) * 0.5;
+  expect('アセンション: 幕間の回復', r5.hp - before, Math.ceil(40 * pct / 100));
+  c.rules.ascension = saved;
+  expect('基本パックのアセンションのカードがある', lv.flatMap(l => l.startCards ?? []).every(id => c.cards.has(id)), true);
 }
 
 /* ----- css ----- */

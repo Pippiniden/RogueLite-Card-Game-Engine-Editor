@@ -3,6 +3,7 @@ import type { Frame } from '../engine/combat.ts';
 import { startCombat, finishCombat } from '../engine/run.ts';
 import type { CombatEvent } from '../engine/types.ts';
 import { scaled } from './settings.ts';
+import { recordWin } from './progress.ts';
 
 /* ===== Battle flow on screen: play the engine's frames with effects and sound, handle input ===== */
 
@@ -143,6 +144,7 @@ async function endBattle(app: App) {
   const cb = app.combat!, run = app.run!;
   await sleep(500);
   finishCombat(app.content, run, cb);
+  if (run.phase === 'won') recordWin(app, run.char, run.asc ?? 0);
   app.combat = null;
   app.view = null;
   app.setFace('normal');

@@ -277,6 +277,13 @@ img { display: block; max-width: 100%; }
 [data-bind="charselect.info"] p { margin: 0 0 4px; }
 [data-bind="charselect.info"] .cs-stats { color: var(--c-ink); font-variant-numeric: tabular-nums; }
 [data-bind="charselect.list"] { justify-content: center; padding: 4px; }
+[data-bind="charselect.ascension"] { flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; }
+[data-bind="charselect.ascension"] .asc-row { display: flex; align-items: center; gap: 12px; }
+[data-bind="charselect.ascension"] .asc-arrow { width: 36px; height: 28px; border: 1px solid var(--c-line); border-radius: 6px; background: var(--c-stone); color: var(--c-ink); font-size: 12px; cursor: pointer; }
+[data-bind="charselect.ascension"] .asc-arrow:disabled { opacity: .3; cursor: default; }
+[data-bind="charselect.ascension"] .asc-level { min-width: 128px; font-family: var(--f-display); font-size: 16px; letter-spacing: .08em; color: var(--c-muted); }
+[data-bind="charselect.ascension"].asc-on .asc-level { color: var(--c-ember); }
+[data-bind="charselect.ascension"] .asc-desc { margin: 0; font-size: 11px; color: var(--c-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .cs-pick { width: 80px; height: 80px; flex: none; padding: 0; opacity: .55; border-color: #3a3f4d; }
 .cs-pick.on { opacity: 1; border-color: var(--accent, var(--c-ember)); box-shadow: 0 0 0 1px #000, 0 0 16px color-mix(in srgb, var(--accent, #e8913a) 60%, transparent); }
 
@@ -321,6 +328,12 @@ img { display: block; max-width: 100%; }
 .sys-slider b { text-align: right; font-variant-numeric: tabular-nums; }
 .sys-mute { width: 100%; margin-top: 4px; }
 .sys-links { display: flex; flex-direction: column; gap: 8px; }
+/* ascension level on the face (player.face) */
+.asc-badge { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--c-emberDeep) 85%, transparent); color: var(--c-ink); font-size: 9px; font-weight: 700; line-height: 12px; text-align: center; font-variant-numeric: tabular-nums; pointer-events: none; }
+.sys-asc { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.sys-asc li { display: flex; gap: 10px; align-items: baseline; }
+.sys-asc li > b { flex: none; width: 22px; text-align: right; color: var(--c-ember); font-variant-numeric: tabular-nums; }
+.sys-asc small { display: block; font-size: 11px; color: var(--c-muted); }
 .sys-links .sys-btn { min-height: 48px; }
 .sys-quit { background: none; border-color: var(--c-line); color: var(--c-muted); }
 .sys-empty { color: var(--c-muted); text-align: center; }

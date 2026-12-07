@@ -32,6 +32,8 @@ export interface UiState {
   restDone: boolean;
   /** character highlighted on the select screen */
   charId: string;
+  /** ascension level picked on the select screen */
+  asc: number;
   /** cards picked in a choice dialog */
   picked: Set<number>;
   /** current tab on screens with tabs (show="tab:<name>") */
@@ -78,7 +80,7 @@ export class App {
     this.vfx = new Vfx(content.vfx, stage);
     this.sound = new Sound(content);
     this.sys = new SysUi(this);
-    this.ui = { open: new Set(), info: null, banner: '', face: 'normal', selected: null, pile: 'draw', busy: false, restDone: false, charId: this.playableCharacters()[0]?.id ?? '', picked: new Set(), tab: 'cards', shopItem: null, shopSay: '', actBanner: false, potion: null, potionTarget: null, relicPick: false };
+    this.ui = { open: new Set(), info: null, banner: '', face: 'normal', selected: null, pile: 'draw', busy: false, restDone: false, charId: this.playableCharacters()[0]?.id ?? '', asc: 0, picked: new Set(), tab: 'cards', shopItem: null, shopSay: '', actBanner: false, potion: null, potionTarget: null, relicPick: false };
   }
 
   /** UI text from text.<lang>.json → ui, with {name} placeholders */

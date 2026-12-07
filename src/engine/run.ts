@@ -4,18 +4,19 @@ import type { CardInst, MapData, MapNode, NodeType, RunState, Rarity, EncounterD
 import { deepMerge } from './content.ts';
 import { Rng, deriveSeed } from './rng.ts';
 import { Combat } from './combat.ts';
+import { rulesOf, ascMods, clampAsc } from './ascension.ts';
 import { makeCtx, runRunEffects, saveRng, pickRelic, makeShop, pickEvent, startEvent, runRng, potionRules, pickPotion, givePotion } from './run-effects.ts';
 
 /* ----- acts ----- */
 export const actCount = (c: Content) => Math.max(1, c.rules.acts?.length ?? 1);
 export const actDef = (c: Content, i: number): ActDef => c.rules.acts?.[i] ?? { name: '' };
-/** rules.map with this act's overrides */
-export const actMap = (c: Content, i: number): Rules['map'] => deepMerge(c.rules.map, actDef(c, i).map ?? {});
+/** rules.map with this act's overrides (R = the run's rules, see rulesOf) */
+export const actMap = (c: Content, i: number, R: Rules = c.rules): Rules['map'] => deepMerge(R.map, actDef(c, i).map ?? {});
 export const isLastAct = (c: Content, run: RunState) => (run.act ?? 0) >= actCount(c) - 1;
 
 /* ===== One run: map, nodes, rewards. Pure data in, pure data out (RunState is saved as JSON). ===== */
 
-export function newRun(c: Content, charId: string, seed = (Math.random() * 2 ** 32) >>> 0): RunState {
+export function newRun(c: Content, charId: string, seed = (Math.random() * 2 ** 32) >>> 0, asc = 0): RunState {
   const ch = c.characters.get(charId);
   if (!ch) throw new Error(`キャラクター ${charId} がありません`);
   let uid = 1;
@@ -32,13 +33,21 @@ export function newRun(c: Content, charId: string, seed = (Math.random() * 2 ** 
     stats: { floors: 0, kills: 0, elites: 0, startedAt: new Date().toISOString() },
     act: 0, floorBase: 0,
   };
-  const P = potionRules(c);
+  asc = clampAsc(c, asc);
+  if (asc) {
+    run.asc = asc;
+    const m = ascMods(c, asc);
+    run.maxHp = Math.max(1, run.maxHp + m.maxHp);
+    run.hp = Math.max(1, Math.min(run.maxHp, Math.round(run.maxHp * m.startHp)));
+    for (const id of m.startCards) if (c.cards.has(id)) run.deck.push({ uid: run.nextUid++, id, up: false });
+  }
+  const P = potionRules(c, run);
   run.potions = Array(Math.max(0, ch.potionSlots ?? P.slots)).fill(null);
   run.potionChance = P.dropChance;
   for (const id of ch.potions ?? []) if (c.potions.has(id)) givePotion(run, id);
   for (const r of run.relics) applyRunEffects(c, run, c.relics.get(r)?.onPickup, false);
   const rng = new Rng(run.rng.map);
-  run.map = generateMap(c, rng, 0);
+  run.map = generateMap(c, rng, 0, rulesOf(c, run));
   run.rng.map = rng.state;
   return run;
 }
@@ -46,20 +55,21 @@ export function newRun(c: Content, charId: string, seed = (Math.random() * 2 ** 
 /** after an act's boss: new map, heal part of the missing HP */
 export function startAct(c: Content, run: RunState, act: number) {
   const prev = run.act ?? 0;
-  run.floorBase = (run.floorBase ?? 0) + actMap(c, prev).floors + 1;
+  const R = rulesOf(c, run);
+  run.floorBase = (run.floorBase ?? 0) + actMap(c, prev, R).floors + 1;
   run.act = act;
   const rng = new Rng(run.rng.map);
-  run.map = generateMap(c, rng, act);
+  run.map = generateMap(c, rng, act, R);
   run.rng.map = rng.state;
   run.at = null; run.path = []; run.stats.floors = 0;
-  const pct = actDef(c, act).healPercent ?? 100;
+  const pct = (actDef(c, act).healPercent ?? 100) * ascMods(c, run).actHeal;
   run.hp = Math.min(run.maxHp, run.hp + Math.ceil((run.maxHp - run.hp) * pct / 100));
   run.phase = 'map';
 }
 
 /* ----- map ----- */
-export function generateMap(c: Content, rng: Rng, act = 0): MapData {
-  const R = actMap(c, act), F = R.floors, W = R.width;
+export function generateMap(c: Content, rng: Rng, act = 0, rules: Rules = c.rules): MapData {
+  const R = actMap(c, act, rules), F = R.floors, W = R.width;
   const grid: (MapNode | null)[][] = Array.from({ length: F }, () => Array(W).fill(null));
   const edges: [number, number, number][] = []; // floor, from col, to col
   const crosses = (f: number, a: number, b: number) => edges.some(([ef, ea, eb]) => ef === f && ((ea < a && eb > b) || (ea > a && eb < b)));
@@ -128,7 +138,7 @@ export function enterNode(c: Content, run: RunState, node: MapNode): void {
   if (type === 'event') {
     // a "?" node: usually an event, sometimes something else (rules.unknown)
     const rng = runRng(run);
-    let out = rng.weighted(Object.entries(c.rules.unknown ?? { event: 1 }) as [UnknownOutcome, number][], ([, w]) => w)?.[0] ?? 'event';
+    let out = rng.weighted(Object.entries(rulesOf(c, run).unknown ?? { event: 1 }) as [UnknownOutcome, number][], ([, w]) => w)?.[0] ?? 'event';
     if (out === 'event') {
       const ev = pickEvent(c, run, rng);
       if (ev) startEvent(c, run, ev); else out = 'battle';
@@ -176,6 +186,7 @@ export function startCombat(c: Content, run: RunState): Combat {
   const cb = new Combat(c, {
     charId: run.char, hp: run.hp, maxHp: run.maxHp, deck: run.deck, relics: run.relics, enemies: enc.enemies,
     seeds: { battle: run.rng.battle, ai: run.rng.ai }, potions: run.potions ?? [],
+    asc: run.asc ?? 0, pool: enc.pool,
   });
   return cb;
 }
@@ -195,7 +206,7 @@ export function finishCombat(c: Content, run: RunState, cb: Combat): void {
     if (isLastAct(c, run)) { run.phase = 'won'; return; }
     // boss of an earlier act: gold, rare cards, and a choice of boss relics, then the next act
     const rng = new Rng(run.rng.reward);
-    const [g0, g1] = c.rules.rewards.gold.boss;
+    const [g0, g1] = rulesOf(c, run).rewards.gold.boss;
     const choices: string[] = [];
     for (let i = 0; i < 3; i++) { const id = pickRelic(c, run, rng, { rarity: 'boss', exclude: choices }); if (id) choices.push(id); }
     run.pending = { gold: rng.int(g0, g1), cards: rollCards(c, run, rng, 'boss'), relicChoices: choices.length ? choices : undefined, nextAct: true };
@@ -210,7 +221,7 @@ export function finishCombat(c: Content, run: RunState, cb: Combat): void {
   const kind = fight ? fight.reward : type === 'elite' ? 'elite' : 'normal';
   if (kind === 'elite') run.stats.elites++;
   const rng = new Rng(run.rng.reward);
-  const [g0, g1] = c.rules.rewards.gold[kind];
+  const [g0, g1] = rulesOf(c, run).rewards.gold[kind];
   run.pending = { gold: rng.int(g0, g1), cards: rollCards(c, run, rng, kind) };
   if (kind === 'elite') run.pending.relic = pickRelic(c, run, rng);
   rollPotion(c, run, rng);
@@ -220,7 +231,7 @@ export function finishCombat(c: Content, run: RunState, cb: Combat): void {
 
 /** potion drop: the chance falls after a drop and rises after a miss */
 function rollPotion(c: Content, run: RunState, rng: Rng) {
-  const P = potionRules(c);
+  const P = potionRules(c, run);
   const chance = run.potionChance ?? P.dropChance;
   if (rng.next() * 100 < chance) {
     const id = pickPotion(c, run, rng);
@@ -232,17 +243,18 @@ function rollPotion(c: Content, run: RunState, rng: Rng) {
 function rollCards(c: Content, run: RunState, rng: Rng, kind: 'normal' | 'elite' | 'boss'): CardInst[] {
   const pools = c.characters.get(run.char)!.cardPools;
   const inPool = (d: { pools?: string[] }) => !!d.pools?.some(p => pools.includes(p));
-  const weights = c.rules.rewards.rarity[kind];
+  const RW = rulesOf(c, run).rewards;
+  const weights = RW.rarity[kind];
   const out: CardInst[] = [];
   const taken = new Set<string>();
-  for (let i = 0; i < c.rules.rewards.cardChoices; i++) {
+  for (let i = 0; i < RW.cardChoices; i++) {
     const rar = rng.weighted(Object.entries(weights) as [Rarity, number][], ([, w]) => w)?.[0] ?? 'common';
     let cands = [...c.cards.values()].filter(d => inPool(d) && d.rarity === rar && !taken.has(d.id));
     if (!cands.length) cands = [...c.cards.values()].filter(d => inPool(d) && !['starter', 'special'].includes(d.rarity) && !taken.has(d.id));
     if (!cands.length) break;
     const d = rng.pick(cands);
     taken.add(d.id);
-    out.push({ uid: run.nextUid++, id: d.id, up: !!d.upgrade && rng.chance(c.rules.rewards.upgradedChance) });
+    out.push({ uid: run.nextUid++, id: d.id, up: !!d.upgrade && rng.chance(RW.upgradedChance) });
   }
   return out;
 }
@@ -290,7 +302,7 @@ export function leaveNode(run: RunState, c?: Content) {
 }
 
 export function restHeal(c: Content, run: RunState): number {
-  const n = Math.min(Math.ceil(run.maxHp * c.rules.rest.healPercent / 100), run.maxHp - run.hp);
+  const n = Math.min(Math.ceil(run.maxHp * rulesOf(c, run).rest.healPercent / 100), run.maxHp - run.hp);
   run.hp += n; return n;
 }
 export function upgradeCard(c: Content, run: RunState, uid: number): boolean {
