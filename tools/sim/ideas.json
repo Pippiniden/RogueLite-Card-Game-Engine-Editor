@@ -1,0 +1,17 @@
+{
+  "_doc": "完成形デッキの案（docs/sim-design.md §10）。キャラID → 案の一覧。acts = その幕のボス時点で、初期デッキに足している札（id*枚数）。core = 中心の札、support = 相性のよい札、avoid = 取らない札、when = どの札が見えたらこの形に向かうか。npm run sim:ideas で強さを測り、sim:train の ideas= で学習データに足す",
+  "thief": [
+    {
+      "id": "poison", "name": "毒（見本）",
+      "plan": "毒を重ねて触媒で増やし、守りながら倒れるのを待つ",
+      "when": "毒を盛る か 毒の触媒 が見えたとき",
+      "core": ["poison_blade", "venom_dose", "catalyst"],
+      "support": ["festering_cut", "leg_sweep", "brace"],
+      "avoid": [],
+      "acts": {
+        "1": ["poison_blade*2", "venom_dose", "brace"],
+        "2": ["poison_blade*2", "venom_dose*2", "catalyst", "leg_sweep", "brace*2"]
+      }
+    }
+  ]
+}

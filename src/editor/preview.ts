@@ -1,6 +1,6 @@
 import { renderCard } from '../game/cards.ts';
 import { installSkins } from '../game/skins.ts';
-import { describeEffect, statusText, glossary, orbDesc } from '../engine/describe.ts';
+import { describeEffect, describeMove, statusText, glossary, orbDesc } from '../engine/describe.ts';
 import type { CardDef, EnemyDef, CharacterDef, RelicDef, StatusDef, EncounterDef } from '../engine/types.ts';
 import { ed } from './state.ts';
 import { h, button } from './ui.ts';
@@ -65,7 +65,7 @@ export function preview(kind: ListKind, id: string): HTMLElement {
       const art = c.assets.get(typeof d.art === 'string' ? d.art : d.art?.idle ?? '');
       box.append(h('div', { class: 'pv-enemy' }, art ? h('img', { src: art, alt: '', style: { height: `${(c.rules.sizes?.[d.size] ?? 0.5) * 300}px` } }) : h('span', { class: 'thumb empty' }, '絵なし')),
         h('p', { class: 'pv-note' }, `HP ${d.hp?.join('〜')}`),
-        h('ul', { class: 'pv-moves' }, Object.entries(d.moves ?? {}).map(([k, m]) => h('li', null, h('b', null, m.name || k), h('small', null, ` ${c.text.intents[m.intent] ?? m.intent}`), h('p', null, (m.effects ?? []).map(e => describeEffect(c, e, null).map(p => p.t).join('')).join('、') || '何もしない')))),
+        h('ul', { class: 'pv-moves' }, Object.entries(d.moves ?? {}).map(([k, m]) => h('li', null, h('b', null, m.name || k), h('small', null, ` ${c.text.intents[m.intent] ?? m.intent}`), h('p', null, describeMove(c, d, k))))),
         h('div', { class: 'pv-actions' }, button('この敵と戦闘テスト', () => playtest({ battle: { encounter: '', enemies: [id], char: firstChar() } }), 'primary sm')));
       break;
     }

@@ -1,16 +1,17 @@
 import type { App } from './app.ts';
 import type { RunWidgetName, RunActionName } from './registry-names.ts';
 import type { CardInst } from '../engine/types.ts';
-import { WIDGETS, paint, pressable, esc, cardList, sortCards, type Widget } from './widgets.ts';
+import { WIDGETS, paint, pressable, rowCapacity, moreChip, esc, cardList, sortCards, type Widget } from './widgets.ts';
 import { ACTIONS, type Action } from './actions.ts';
 import { renderCard } from './cards.ts';
 import { img, assetUrl } from './assets.ts';
 import { skinClass } from './skins.ts';
 import { beginBattle, drinkPotion } from './battle.ts';
-import { takeRelicChoice } from '../engine/run.ts';
+import { takeRelicChoice, restActions, doRestAction } from '../engine/run.ts';
 import { glossary } from '../engine/describe.ts';
+import { cardView } from '../engine/content.ts';
 import {
-  potionText, shopPrice, removalPrice, buyCard, buyRelic, buyPotion, startRemoval, resolveChoice, choiceCandidates, usePotionOutside, discardPotion,
+  potionText, shopPrice, removalPrice, buyCard, buyRelic, buyPotion, startRemoval, resolveChoice, undoChoice, choiceCandidates, usePotionOutside, discardPotion,
   eventOptions, chooseEventOption, leaveEvent, describeRun, fillText, eventVars, type RunLog,
 } from '../engine/run-effects.ts';
 
@@ -38,6 +39,7 @@ export function showLog(app: App, log: RunLog[]) {
     else if (l.t === 'relic') msgs.push(app.t('log.relic', { name: c.relics.get(l.id)?.name ?? l.id }));
     else if (l.t === 'potion') msgs.push(app.t('log.potion', { name: c.potions.get(l.id)?.name ?? l.id }));
     else if (l.t === 'potionFull') msgs.push(app.t('log.potionFull', { name: c.potions.get(l.id)?.name ?? l.id }));
+    else if (l.t === 'enchant') msgs.push(app.t('log.enchant', { name: card(l.id), ench: c.rules.enchantments?.[l.ench]?.name ?? l.ench }));
   }
   const sign = (v: number) => (v > 0 ? '+' : '') + v;
   if (gold) { app.vfx.float(app.node('run.gold'), sign(gold), gold > 0 ? 'buff' : 'debuff'); app.sound.se('coin'); }
@@ -83,10 +85,17 @@ const W: Record<RunWidgetName, Widget> = {
   'run.potions': {
     update(n, app) {
       const list = belt(app), c = app.content;
-      paint(n.el, JSON.stringify([list, app.ui.potionTarget]), () => {
+      n.el.classList.add('potion-belt');
+      const cap = rowCapacity(n.el);
+      const collapsed = list.length > cap;
+      paint(n.el, JSON.stringify([list, app.ui.potionTarget, collapsed ? cap : 0]), () => {
         n.el.innerHTML = '';
-        n.el.classList.add('potion-belt');
-        list.forEach((id, i) => {
+        n.el.classList.toggle('collapsed', collapsed);
+        // more slots than fit: filled ones first (still one tap to drink), the rest behind a "+N" chip
+        let slots = list.map((_, i) => i);
+        if (collapsed) slots = [...slots.filter(i => list[i]), ...slots.filter(i => !list[i])].slice(0, cap - 1);
+        for (const i of slots) {
+          const id = list[i];
           const d = id ? c.potions.get(id) : undefined;
           const b = document.createElement('button');
           b.type = 'button';
@@ -95,13 +104,20 @@ const W: Record<RunWidgetName, Widget> = {
           if (d) b.appendChild(img(c, d.icon, d.name));
           b.addEventListener('click', ev => {
             ev.stopPropagation();
-            if (!d) return;
+            if (!d) { if (collapsed) app.showInfo({ kind: 'items' }); return; }
             app.sound.se('click');
             if (app.ui.potionTarget === i) { app.ui.potionTarget = null; app.ui.banner = ''; app.refresh(); return; }
             app.ui.potion = i; app.refresh();
           });
           n.el.appendChild(b);
-        });
+        }
+        if (collapsed) {
+          const hidden = list.filter((id, i) => id && !slots.includes(i)).length;
+          const chip = moreChip(app, 'potion-slot', hidden ? `+${hidden}` : '…');
+          // the potion being aimed may be one of the hidden ones
+          if (app.ui.potionTarget !== null && !slots.includes(app.ui.potionTarget)) chip.classList.add('aiming');
+          n.el.appendChild(chip);
+        }
       });
     },
   },
@@ -167,7 +183,8 @@ const W: Record<RunWidgetName, Widget> = {
           const box = document.createElement('div');
           box.className = 'shop-item' + (it.sale ? ' sale' : '');
           box.appendChild(renderCard(app.content, it.card));
-          box.insertAdjacentHTML('beforeend', `${it.sale ? `<b class="sale-badge">${esc(app.t('shop.sale'))}</b>` : ''}${priceTag(app, shopPrice(app.content, run, it.price))}`);
+          // the sale mark sits beside the price: on the card's corner it covered the cost and the name
+          box.insertAdjacentHTML('beforeend', `<span class="price-row">${it.sale ? `<b class="sale-badge">${esc(app.t('shop.sale'))}</b>` : ''}${priceTag(app, shopPrice(app.content, run, it.price))}</span>`);
           pressable(box, { tap: () => { app.ui.shopItem = { kind: 'card', i }; app.refresh(); }, long: () => app.showInfo({ kind: 'card', card: it.card }) });
           n.el.appendChild(box);
         });
@@ -227,7 +244,7 @@ const W: Record<RunWidgetName, Widget> = {
           const s = shopCard(app, it.i); if (!s) return;
           const wrap = document.createElement('div'); wrap.className = 'info-card shop-preview-card';
           wrap.appendChild(renderCard(c, s.card));
-          const def = c.cards.get(s.card.id);
+          const def = cardView(c, s.card);
           const ul = document.createElement('ul'); ul.className = 'info-list';
           ul.innerHTML = (def ? glossary(c, def) : []).map(x => `<li><div><b>${esc(x.name)}</b><p>${esc(x.desc)}</p></div></li>`).join('');
           n.el.append(wrap, ul);
@@ -289,8 +306,10 @@ const W: Record<RunWidgetName, Widget> = {
           const desc = o.option.desc !== undefined ? fillText(c, run, o.option.desc) : describeRun(c, o.option.effects, vars);
           const why = !o.enabled && o.option.disabledText ? `<small class="why">${esc(fillText(c, run, o.option.disabledText))}</small>` : '';
           btn(`<b>${esc(fillText(c, run, o.option.label))}</b>${desc ? `<small>${esc(desc)}</small>` : ''}${why}`, o.enabled, () => {
+            const label = fillText(c, run, o.option.label);
             const res = chooseEventOption(c, run, o.index);
             if (res.status === 'invalid') return;
+            app.playlog.note(label);
             showLog(app, res.log);
             after(app, res.status);
           });
@@ -306,8 +325,9 @@ const W: Record<RunWidgetName, Widget> = {
       const run = app.run, ch = run?.choice; if (!run || !ch) return;
       let list: CardInst[] = choiceCandidates(app.content, run, ch);
       if (!ch.cards) list = sortCards(app, list);
-      // show what an upgrade would give
+      // show what an upgrade / enchantment would give
       if (ch.op === 'upgrade') list = list.map(x => ({ ...x, up: true }));
+      if (ch.op === 'enchant') list = list.map(x => ({ ...x, ench: ch.ench }));
       const picked = app.ui.picked;
       cardList(app, n.el, list, `${ch.op}|${list.map(x => x.uid).join(',')}|${[...picked].join(',')}`, x => {
         if (picked.has(x.uid)) picked.delete(x.uid);
@@ -325,7 +345,41 @@ const W: Record<RunWidgetName, Widget> = {
       if (n.el.textContent !== t) n.el.textContent = t;
     },
   },
-  'deckpick.cancel': text(app => app.run?.choice?.op === 'take' ? app.t('deckpick.skip') : app.t('deckpick.cancel')),
+  'deckpick.cancel': text(app => {
+    const ch = app.run?.choice;
+    if (ch && !ch.canCancel && ch.undo) return app.t('deckpick.back');
+    return ch?.op === 'take' ? app.t('deckpick.skip') : app.t('deckpick.cancel');
+  }),
+
+  /* ----- rest site: actions from rules.rest.actions and relics (dig, meditate…) ----- */
+  'rest.actions': {
+    update(n, app) {
+      const run = app.run; if (!run) return;
+      const list = restActions(app.content, run);
+      n.el.hidden = !list.length;
+      paint(n.el, `${list.map(a => a.id).join(',')}|${app.ui.restDone}`, () => {
+        n.el.innerHTML = '';
+        for (const a of list) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = `rest-action event-option ${skinClass('button')}`;
+          b.disabled = app.ui.restDone;
+          b.innerHTML = `<b>${esc(a.label)}</b><small>${esc(a.desc || describeRun(app.content, a.effects, eventVars(app.content, run)))}</small>`;
+          b.addEventListener('click', () => {
+            if (app.ui.restDone || run.choice) return;
+            app.sound.se('click');
+            app.ui.restDone = true; // one action per rest site, as with resting or upgrading
+            app.ui.picked.clear();
+            const res = doRestAction(app.content, run, a.id);
+            app.playlog.note(a.label);
+            showLog(app, res.log);
+            after(app, res.status);
+          });
+          n.el.appendChild(b);
+        }
+      });
+    },
+  },
 };
 
 const A: Record<RunActionName, Action> = {
@@ -342,7 +396,8 @@ const A: Record<RunActionName, Action> = {
   },
   discardPotion(app) {
     const slot = app.ui.potion; if (slot === null) return false;
-    if (app.combat) app.combat.discardPotion(slot); else if (app.run) { discardPotion(app.run, slot); app.save(); }
+    const cb = app.combat, id = cb?.potions[slot];
+    if (cb) { cb.discardPotion(slot); if (id) app.playlog.battleDid(cb, { k: 'dropPotion', slot, potion: id }); } else if (app.run) { discardPotion(app.run, slot); app.save(); }
     app.ui.potion = null;
     app.refresh();
     return false;
@@ -381,7 +436,16 @@ const A: Record<RunActionName, Action> = {
     return false;
   },
   cancelDeckChoice(app) {
-    const run = app.run; if (!run?.choice?.canCancel) return false;
+    const run = app.run; if (!run?.choice) return false;
+    // no skipping: go back to before the action that asked (the event's options, the rest site, the reward…)
+    if (!run.choice.canCancel) {
+      const from = run.choice.from;
+      if (!undoChoice(run)) return false;
+      app.ui.picked.clear();
+      if (from === 'rest') app.ui.restDone = false;
+      after(app, 'done');
+      return false;
+    }
     const res = resolveChoice(app.content, run, []);
     app.ui.picked.clear();
     showLog(app, res.log);

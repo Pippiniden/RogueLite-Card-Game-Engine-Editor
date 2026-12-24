@@ -17,6 +17,7 @@ Windows なら、ダブルクリックするだけで起動できます（初回
 
 - `start-game.bat` … ゲームを開く
 - `start-editor.bat` … エディターを開く
+- `start-cards.bat` … 全カードの一覧（開発者用）を開く
 
 サーバーがもう動いていればブラウザを開くだけです。止めるには起動時に出たウィンドウを閉じます。Windows 以外は `npm start`（エディターは `npm start -- editor`）。
 
@@ -29,12 +30,25 @@ npm install
 npm run dev      # ゲーム http://localhost:5173/  エディター http://localhost:5173/editor.html
 npm test         # 戦闘の仕組みの自動テスト
 npm run check    # データの参照切れ・式の誤り・画像の欠け・画面配置の問題を調べる
-npm run sim      # ボットに300ラン遊ばせて勝率などを出す（runs=1000 char=thief で指定）
+npm run sim      # ボットに300ラン遊ばせて勝率などを出す（runs=1000 char=thief bot=greedy|oracle|honest build=auto seed=1000 workers=12 asc=0 で指定。出自があるパックでは origin=<ID> も。ビルド計画は tools/sim/builds.json）
+npm run sim:ab   # save=<名前> を付けて回した2つのシミュを、同じシードのランどうしで比べる（a=old b=new。勝率と幕ごとの突破率の差と誤差）
+npm run sim:enc  # 決めたデッキで遭遇（ボス等）を何百回も戦わせる（char=thief deck="blade_dance*2,envenom+" pool=boss bot=honest asc=0）
+npm run sim:ideas  # 完成形デッキの案（tools/sim/ideas.json）を各幕のエリート・ボスと戦わせ、学習モデルが同じ枚数・同じレア度構成で一番高く評価するデッキと比べる（char=thief asc=10）
+npm run sim:ask -- me=1  # 戦闘はボット、道・カード・ショップなどは自分で番号を選んで1ラン遊ぶ（char=thief seed=5001 も指定できる。q で中断、同じ name= で再開）。AIに答えさせるときは tools/sim/ask.ts の冒頭を参照。記録は sim-out/ask/
+npm run sim:relics # レリックの価値を戦闘で測る（char=thief decks=10。先に sim:train が要る）。sim の rules=relic が使う
+npm run sim:tier   # カードのTier表。学習で使った良いデッキに1枚足して、戦果の伸びを測る（char=thief decks=16 asc=10。先に sim:train が要る）
+npm run sim:cards / sim:pairs / sim:decks / sim:train  # カードの価値・相性・最良デッキ・デッキモデルの学習（docs/sim-design.md §10）
+npm start -- cards  # 全カードを1ページで見る開発者用の一覧（start-cards.bat でも開く。公開するビルドには入らない）
 npm run docs     # docs/reference.md（データリファレンス）を作り直す
 npm run build    # dist/ に公開用ファイルを作る
 ```
 
 同じ Wi-Fi のスマホから `npm run dev` の Network の URL を開けば実機で遊べます。
+
+### プレイ記録を書き出す
+
+結果画面（クリアでも敗北でも）で主人公の顔を続けて7回タップすると、そのランの記録を JSON で保存・コピーできます。使ったカードと対象・手札・敵の予告・ポーション・ターン終了といった戦闘の行動と、道・報酬・ショップ・イベントで出た候補と選んだものが入ります。記録は端末の中だけに残り、次のランを始めると作り直されます。結果画面を離れると書き出せません。
+戦闘は開始時の条件と操作から同じ流れを再現できます（`src/game/playlog.ts` の `replayBattle`。カードや敵のデータを変えた後は、合わないところで止まります）。
 
 ## GitHub Pages で公開する
 
@@ -52,6 +66,7 @@ npm run build    # dist/ に公開用ファイルを作る
 | **開く…** | フォルダ（このリポジトリか `public/packs`）・zip・サイトの packs から読み込む |
 | **保存** | フォルダを開いていればそこへ直接書き込む（Chrome / Edge）。それ以外は zip で書き出す |
 | **zipで書き出し** | `packs.zip` を作る。展開して `public/packs/` に上書きすれば反映 |
+| **CSV…** | カード・レリックなどを CSV に書き出す（各一覧の「CSV」からも）。含める列、主人公（「その主人公専用だけ」も）、種類・レアリティ、パックで絞れる。「出る主人公」「専用の主人公」「説明文（自動生成）」の列も選べる。「表としてコピー」で表計算ソフトにそのまま貼れる |
 | **▶ プレイテスト** | 右に本物のゲームを開く。**保存前の編集もそのまま反映**。タイトルから／主人公を選んで冒険／遭遇を選んで戦闘／イベント／ショップ／第N幕から |
 | 元に戻す・やり直す | Ctrl+Z / Ctrl+Shift+Z。保存は Ctrl+S |
 
@@ -79,7 +94,7 @@ public/packs/
   index.json          読み込むパックの順番。後のパックが同じIDを上書きする
   base/               基本パック
     pack.json         このパックのファイル一覧・プラグイン
-    cards.json  statuses.json  relics.json  enemies.json  encounters.json  characters.json  events.json  potions.json
+    cards.json  statuses.json  relics.json  enemies.json  encounters.json  characters.json  origins.json（任意）  events.json  potions.json
     rules.json  vfx.json  theme.json  audio.json  text.ja.json  layout.qlayout
     assets/manifest.json   画像・音の論理キー → ファイル
     plugins/          追加の効果（JavaScript）
@@ -129,6 +144,17 @@ public/packs/
 - 数値は `rules.json → potions`（枠・確率・レアリティ比・値段）、主人公ごとの枠は `characters.json → potionSlots`
 - レリックは `potionUsed`（ポーションを使った時）で反応でき、`addPotionSlots` で枠を増やせます
 
+**何度か使えて消えない道具**は、レリックに `use` を書きます。戦闘画面の部品 `player.relicUses`（基本の配置では顔の下）に残りの回数が印で並び、タップすると確認が出て「使う」で効果が働きます。`use.options` に `{ label, icon, effects }` を並べると、使うたびに1つ選ばせます（部品 `relicUse.options`）。画面配置でこの部品の高さを 40 以上にすると、名前と残りの印の付いたボタンになります。
+
+```json
+"use": { "effects": [{ "op": "gainEnergy", "amount": 3 }], "charges": 3 }
+```
+
+- `charges`: 使える回数。`per` が `"battle"` なら戦闘ごとに戻り、書かなければ冒険の間ずっと数えます（使った回数は冒険の記録 `relicUses` に残ります）
+- `when`: 使える条件の式（例 `"turn == 1"`）。敵1体に向けた効果は生きている先頭の敵に働きます
+- `stages`: 回数ごとの絵（素材のキーを回数だけ）。重ねて1つの紋として表示し、使った分を最初のものから暗くします。書かなければアイコンの横に印が並びます
+- 失わせたくないものは `"keep": true`（レリックを失う効果やイベントの交換で消えない）
+
 ### 複数の幕
 
 `rules.json → acts` に幕を並べると、ボスを倒すたびに次の幕へ進みます（最後の幕のボスでクリア）。基本パックは2幕です。
@@ -143,6 +169,21 @@ public/packs/
 - 遭遇とイベントは `"acts": [2]` で出る幕を選びます（書かなければすべての幕）
 - 幕の途中のボスを倒すと、ゴールド・レアカードに加えて、**ボスのレリック（レアリティ boss）を3つから1つ**選べます
 - 次の幕に入る時、失ったHPの `healPercent`%（既定100）を回復します。画面の階層は「2-5階」のように出ます
+- `"when": "relic.key_a == 1 && …"` を書いた幕は、条件を満たした時だけ進めます。満たさなければ、その前の幕のボスでクリアです（Slay the Spire の第4幕と鍵）
+- `"map": { "layout": ["rest", "shop", { "type": "elite", "encounter": "e4_x" }] }` で、決まった並びの1本道の地図になります（最後にボス）
+
+鍵に当たるレリックは `rules.json → keys` で配れます（持っていない間だけ出ます）。
+
+```json
+"keys": {
+  "elite": { "relic": "key_a", "buffs": [{ "strength": 3 }, { "metallicize": 6 }] },
+  "treasure": "key_b"
+}
+```
+
+- `elite`: 地図のエリート1つが鍵を持ち、地図に印が付きます。その敵は `buffs` のどれか1つで強くなっていて、倒すと報酬に鍵が加わります
+- `treasure`: 宝箱で、中のレリックの代わりに鍵を取れます
+- 休憩所で取らせる鍵は `rules.json → rest.actions`（`"when": "relic.key_c == 0"` と `gainRelic`）で作ります
 
 ### 見た目を CSS で変える
 
@@ -161,6 +202,16 @@ public/packs/
 1. エディターの「主人公」→「＋ 新規」（または `characters.json` に追記）
 2. 専用カードには `"pools": ["自分のプール名"]` を付け、主人公の `cardPools` に同じ名前を書く（共通カードは `colorless`）
 3. 専用レリックも同じく `pools` で指定。`locked: true` にすると選択画面に出さない
+4. 主人公ごとの音楽は `"bgm": { "MAP": "bgm.キー", "battle": "…", "elite": "…", "boss": "…" }`（場面は `audio.json` の `bgm` と同じ）。その主人公で遊んでいる間だけ、幕・地域の音楽の代わりに流れる。書いていない場面は幕の音楽のまま。遭遇ごとの音楽があればそちらが優先
+
+### 主人公の前に選ぶもの（出自）を足す
+
+`origins.json`（`pack.json` の `files.origins`）に並べると、タイトルの次に**出自の選択画面**（画面 `ORIGINSELECT`）が出て、そのあとで主人公を選びます。
+
+- 出自が持つのは最初のレリック（`relics`）だけです。主人公のレリックに足されます。効果はレリックの仕組みで作ります（レアリティを `special` にすると報酬に出ません。`"keep": true` で失わなくなります）
+- `chars` に主人公の ID を書くと、その主人公とだけ組めます（空なら全員）
+- 絵は `art`（論理キー）。10人くらいまでなら選択画面の一覧に2段で収まります
+- レリックの `onBattleWon`（戦闘に勝った時の冒険の効果）と、効果 `queueEvent`（報酬のあとでイベントを始める）・`gainBattleStatus`（以後の戦闘の開始時に状態を得る）・`setCounter` / `addCounter`（冒険の間ずっと覚えておく数）を組み合わせると、「各幕で最初のエリートを倒したら、筋力か敏捷を選んで上げる」のような育つ効果も作れます。
 
 ### 画像・UI・音
 
@@ -168,6 +219,11 @@ public/packs/
 - **UI（窓枠・ボタン・カード枠など）は、画像が無ければ CSS、あれば画像（9スライス）**で描かれます
 - 作る画像のサイズ・形式・余白の決まりは **[docs/asset-spec.md](docs/asset-spec.md)**
 - スキンの見本はゲームの URL に `?packs=base,skin-demo` を付けると試せます
+- 起動したときに作者ロゴや注意書きを順に出すには `rules.json → ui.splash`（`screens` に画像のキー・出す時間・背景、`loadingMs` に読み込み画面を出しておく時間、`prologue` にタイトルの前に1行ずつ出す語り）。タップで次へ飛ばせます。URL に `?nosplash` を付けると出しません
+- 負けた時の結果画面だけ背景を変えるには `theme.json → backgrounds → DEFEAT`
+- クリアした時に一枚絵を見せるには、主人公の `endingArt`（780×1688）。先に絵だけが出て、タップか数秒で薄いグレーと結果が重なる。画面配置では `show="endingArt"`（絵だけの間）・`show="result"`（結果が出ている間）で出し分ける
+- 幕に入る前に語りを1行ずつ出すには `rules.json → acts[].prologues`（1つの候補が文の配列。候補をいくつか書くと、冒険ごとにシードで1つ選ばれる）。背景の絵は幕の `backgrounds.PROLOGUE`。1回目のタップで全部出し、2回目で閉じる
+- タップした所に光る図形を飛び散らせるには `rules.json → ui.tapFx`（`true` か、数・大きさ・色・向きなどの値）
 
 ### このエンジンで自分のゲームを公開する
 
@@ -206,6 +262,17 @@ git push -u origin main
 - **ゲーム → ツール**: エディターの「画面配置」→ テキストをツールの「読み込み」へ
 - `bind`（部品）・`on="tap: アクション(引数) → 遷移先"`・`show`（表示条件）・`skin`（UIスキン）が使えます。一覧は [docs/reference.md](docs/reference.md#画面部品アクション)
 
+### スマホの画面いっぱいに出す仕組み（`shrink`）
+
+画面配置は 390×844 で描きますが、スマホのブラウザはアドレスバーの分だけ縦が短く（iPhone 15 の Safari で約 660）、そのまま縮めると左右に余白ができます。そこで `src/game/fit.ts` が、横幅いっぱいになるまで画面の縦を詰めます。
+
+- 上下の安全域（画面配置の `safe`）は、その端末で必要な分だけにする
+- 要素の無いすき間（8px は残す）、`scroll="y"` の欄（半分まで）、`shrink="数"` を付けた要素（その px まで）を、縮められる量に応じて少しずつ縮める
+- `shrink="0"` を付けた欄は縮めない。何も縮められない画面は、今までどおり全体を小さくして収める
+- 絵や敵の場所のように、縮んでも困らない所に `shrink` を付ける。目安は、画面全体で合計 115px 縮められること（iPhone の Safari で横幅いっぱいになる量）
+
+iPhone では Safari の共有ボタンから「ホーム画面に追加」すると、アドレスバーの無い全画面で遊べます（設定とアイコンは `public/app/`）。ただし、Safari で遊んだ時とは中断データや記録が別になります。
+
 ## 構成
 
 ```
@@ -217,7 +284,7 @@ src/engine/   ルールだけの純粋な TypeScript（DOM なし。Node でも�
   css-guide.ts    パックCSSのルール・部品の説明・チェック
   expr.ts       安全な式の計算               plugins.ts   プラグインの読み込み
   validate.ts   データの検査（CLI とエディター共通）
-src/game/     スマホ画面（QLAYOUT の画面に bind 名で部品を差し込む。ショップ・イベントは run-screens.ts）
+src/game/     スマホ画面（QLAYOUT の画面に bind 名で部品を差し込む。ショップ・イベントは run-screens.ts、画面の大きさ合わせは fit.ts）
 src/editor/   エディター
 tools/        test / check / sim / docs / 仮画像とスキン見本の生成
 docs/         asset-spec.md（素材規格）・plugins.md・reference.md と css-guide.md（自動生成）

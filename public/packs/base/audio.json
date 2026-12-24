@@ -23,6 +23,7 @@
   },
   "bgm": {
     "TITLE": "bgm.title",
+    "ORIGINSELECT": "bgm.title",
     "CHARSELECT": "bgm.title",
     "MAP": "bgm.map",
     "REST": "bgm.rest",

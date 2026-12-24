@@ -17,12 +17,14 @@ export interface AscMods {
   startCards: string[];
   actHeal: number;
   shopPrice: number;
+  /** chance that a card reward is already upgraded (the act's chance, or the rules') */
+  upgradedChance: number;
 }
 
 const POOLS: EnemyPool[] = ['normal', 'elite', 'boss'];
 const NONE: AscMods = {
   level: 0, enemyHp: { normal: 1, elite: 1, boss: 1 }, enemyDamage: { normal: 1, elite: 1, boss: 1 },
-  startHp: 1, maxHp: 0, startCards: [], actHeal: 1, shopPrice: 1,
+  startHp: 1, maxHp: 0, startCards: [], actHeal: 1, shopPrice: 1, upgradedChance: 1,
 };
 
 export const ascensionLevels = (c: Content): AscensionLevel[] => c.rules.ascension?.levels ?? [];
@@ -49,6 +51,7 @@ function entry(c: Content, level: number) {
       m.startCards.push(...(L.startCards ?? []));
       m.actHeal *= pct(L.actHealPercent);
       m.shopPrice *= pct(L.shopPrice);
+      m.upgradedChance *= pct(L.upgradedChance);
     }
     hit = { rules, mods: m };
     e.byLevel.set(level, hit);

@@ -4,8 +4,24 @@ import { preview } from './preview.ts';
 import { ed, touched, onContent } from './state.ts';
 import { h, input, select, button, clear, prompt, modal, toast, debounce } from './ui.ts';
 import type { ListKind } from './project.ts';
+import { csvDialog, owners, hasOwners, chars } from './csv-export.ts';
 
 /* A content kind as list + form + live preview. */
+
+/** which pack's items the list shows ('' = all). Shared by every kind so it stays while switching sections */
+let packFilter = '';
+/** which hero the list shows: a character id (their own items only), '$common' or '$none'. Shared like packFilter */
+let owner = '';
+
+/** uses the merged content (so "$patch" entries count with the fields they inherit) */
+function ownerMatch(kind: ListKind, id: string, who: string): boolean {
+  const it = (ed.content?.[kind] as Map<string, Record<string, unknown>> | undefined)?.get(id) ?? ed.project.find(kind, id)?.item;
+  if (!it) return false;
+  const o = owners(kind, it);
+  if (who === '$common') return o === null || o.length > 1;
+  if (who === '$none') return o !== null && o.length === 0;
+  return o !== null && o.length === 1 && o[0] === who;
+}
 
 export function collectionSection(kind: ListKind): HTMLElement {
   const def = KINDS[kind];
@@ -21,9 +37,12 @@ export function collectionSection(kind: ListKind): HTMLElement {
 
   const drawList = () => {
     const all = ed.project.merged(kind);
-    const shown = all.filter(({ item }) =>
+    const pf = ed.project.packs.has(packFilter) ? packFilter : '';
+    const shown = all.filter(({ item, pack }) =>
+      (!pf || pack === pf) &&
       (!q || `${item.id} ${item.name ?? ''}`.toLowerCase().includes(q.toLowerCase())) &&
-      Object.entries(filters).every(([k, v]) => !v || item[k] === v));
+      Object.entries(filters).every(([k, v]) => !v || item[k] === v) &&
+      (!owner || ownerMatch(kind, item.id, owner)));
     const issues = new Map<string, string>();
     for (const i of ed.issues) if (i.kind === kind) issues.set(i.id, issues.get(i.id) === 'error' ? 'error' : i.sev);
     clear(ul, shown.map(({ item, pack }) => {
@@ -36,11 +55,23 @@ export function collectionSection(kind: ListKind): HTMLElement {
     count.textContent = `${shown.length} / ${all.length}`;
   };
   const count = h('span', { class: 'count mono' });
+  // rebuilt when the content loads or changes, so hero names and the hero list stay current
+  const ownerBox = h('span', { class: 'owner-filter' });
+  const drawOwner = () => {
+    const cs = chars().sort((a, b) => Number(!!a.locked) - Number(!!b.locked));
+    if (owner && !owner.startsWith('$') && !cs.some(c => c.id === owner)) owner = '';
+    clear(ownerBox, select(owner, [['', 'すべての主人公'], ...cs.map(c => [String(c.id), `${c.name ?? c.id} 専用${c.locked ? '（非公開）' : ''}`] as [string, string]), ['$common', '共通（2人以上・全員）'], ['$none', 'だれにも出ない']],
+      v => { owner = v; drawList(); }, { 'aria-label': '主人公で絞り込む', title: '報酬プールと初期デッキから、その主人公だけが手に入れるものを出す' }));
+  };
+  if (hasOwners(kind)) drawOwner();
   clear(listPane,
     h('div', { class: 'list-tools' },
       input('', v => { q = v; drawList(); }, { type: 'search', placeholder: '名前かIDで検索', 'aria-label': '検索' }),
+      ed.project.index.packs.length > 1 ? select(ed.project.packs.has(packFilter) ? packFilter : '', [['', 'すべてのパック'], ...ed.project.index.packs.map(id => [id, `${id} の項目だけ`] as [string, string])],
+        v => { packFilter = v; drawList(); }, { 'aria-label': 'パックで絞り込む', title: '上書きした項目は、上書きしたパックの方に数える' }) : null,
+      hasOwners(kind) ? ownerBox : null,
       (def.filters ?? []).map(f => select('', [['', f.label], ...f.options], v => { filters[f.key] = v; drawList(); }, { 'aria-label': f.label })),
-      h('span', { class: 'list-actions' }, count, button('＋ 新規', async () => {
+      h('span', { class: 'list-actions' }, count, button('CSV', () => void csvDialog(kind), 'ghost sm', { title: 'この種類を CSV に書き出す（列と対象を選べる）' }), button('＋ 新規', async () => {
         const id = await prompt(`${def.label}を追加`, 'ID（英数字と _。あとから変えられます）', ed.project.uniqueId(kind, `new_${kind.slice(0, -1)}`));
         if (!id) return;
         if (ed.project.find(kind, id)) { toast('そのIDはもうあります', 'err'); return; }
@@ -89,14 +120,14 @@ export function collectionSection(kind: ListKind): HTMLElement {
   const drawPreview = () => { clear(pvPane, ed.selected ? preview(kind, ed.selected) : null); };
 
   const relist = debounce(drawList, 200);
-  const unsub = onContent(() => { if (!root.isConnected) { unsub(); return; } relist(); drawPreview(); });
-  if (!ed.selected || !ed.project.find(kind, ed.selected)) ed.selected = ed.project.merged(kind)[0]?.item.id ?? null;
+  const unsub = onContent(() => { if (!root.isConnected) { unsub(); return; } relist(); drawPreview(); if (hasOwners(kind)) drawOwner(); });
+  if (!ed.selected || !ed.project.find(kind, ed.selected)) { const all = ed.project.merged(kind); ed.selected = (all.find(x => x.pack === packFilter) ?? all[0])?.item.id ?? null; }
   drawList(); drawForm(); drawPreview();
   return root;
 }
 
 function thumbFor(kind: ListKind, item: Record<string, unknown>): HTMLElement {
-  const key = kind === 'cards' ? item.art : kind === 'statuses' || kind === 'relics' || kind === 'potions' || kind === 'orbs' ? item.icon : kind === 'events' ? item.art : kind === 'enemies' ? (typeof item.art === 'string' ? item.art : (item.art as { idle?: string } | undefined)?.idle) : kind === 'characters' ? (item.portrait as Record<string, string> | undefined)?.normal : kind === 'encounters' ? (() => { const e = ed.project.find('enemies', (item.enemies as string[])?.[0] ?? ''); return e ? (typeof e.item.art === 'string' ? e.item.art : '') : ''; })() : '';
+  const key = kind === 'cards' ? item.art : kind === 'statuses' || kind === 'relics' || kind === 'potions' || kind === 'orbs' ? item.icon : kind === 'events' || kind === 'origins' ? item.art : kind === 'enemies' ? (typeof item.art === 'string' ? item.art : (item.art as { idle?: string } | undefined)?.idle) : kind === 'characters' ? (item.portrait as Record<string, string> | undefined)?.normal : kind === 'encounters' ? (() => { const e = ed.project.find('enemies', (item.enemies as string[])?.[0] ?? ''); return e ? (typeof e.item.art === 'string' ? e.item.art : '') : ''; })() : '';
   const url = ed.project.assetUrl(key as string | undefined);
   return h('span', { class: `it-thumb t-${kind}${kind === 'cards' ? ' ct-' + item.type : ''}` }, url ? h('img', { src: url, alt: '', loading: 'lazy' }) : null);
 }

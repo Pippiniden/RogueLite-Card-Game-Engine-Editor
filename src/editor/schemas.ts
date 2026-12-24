@@ -1,7 +1,7 @@
 import type { F } from './fields.ts';
 import { ed } from './state.ts';
 import {
-  CARD_TYPES, RARITIES, CARD_TARGETS, KEYWORDS, RELIC_RARITIES, STATUS_KINDS, STACKING, DECAY, FLAGS, ENEMY_SIZES, POOLS, PORTRAIT_FACES, FACE_LABELS, type Opt,
+  CARD_TYPES, RARITIES, CARD_TARGETS, KEYWORDS, RELIC_RARITIES, STATUS_KINDS, STACKING, DECAY, FLAGS, ENEMY_SIZES, POOLS, PORTRAIT_FACES, FACE_LABELS, BGM_SLOTS, type Opt,
 } from './labels.ts';
 import type { ListKind } from './project.ts';
 
@@ -59,6 +59,7 @@ export const KINDS: Record<ListKind, KindDef> = {
         { k: 'custom', render: obj => { const w = costField.k === 'custom' ? costField.render(obj) : document.createElement('div'); (w.querySelector('input') as HTMLInputElement).placeholder = '変えない'; return w; } },
         { k: 'flags', key: 'keywords', label: 'キーワード（置き換え）', options: KEYWORDS },
         { k: 'effects', key: 'effects', label: '効果（置き換え）', card: true },
+        { k: 'modifiers', key: 'handModifiers', label: '手札にある間の数値の補正（置き換え）' },
         { k: 'text', key: 'text', label: '説明文（置き換え）', multiline: true },
       ] },
       { k: 'group', label: '詳しい設定', open: false, fields: [
@@ -66,6 +67,8 @@ export const KINDS: Record<ListKind, KindDef> = {
         { k: 'cond', key: 'playIf', label: '使える条件', help: '例: hand.attack == hand.count（手札がすべてアタック）' },
         { k: 'numMap', key: 'vars', label: 'カードの変数（初期値）', help: '効果「このカードの数値を変える」で増減し、式から card.名前 で読む' },
         { k: 'triggers', key: 'handTriggers', label: '手札にある間のトリガー', help: '火傷のように、ターン終了時に手札にあると効果がある時に使う（いまは turnEnd のみ）' },
+        { k: 'modifiers', key: 'handModifiers', label: '手札にある間の数値の補正', help: '手札にある間だけ、自分に状態のように効く（例: 受ける攻撃のダメージ-2）' },
+        { k: 'tags', key: 'tags', label: 'タグ', help: '自由な目印。式で hand.tag.名前（手札の枚数）・card.tag.名前 と読め、「カードを移す」をタグで絞れる' },
         { k: 'custom', render: obj => codexHide(obj) },
       ] },
     ],
@@ -83,11 +86,13 @@ export const KINDS: Record<ListKind, KindDef> = {
       { k: 'enum', key: 'stacking', label: '数値の意味', options: STACKING },
       { k: 'enum', key: 'decay', label: '自然に減る', options: DECAY, empty: '減らない' },
       { k: 'bool', key: 'allowNegative', label: 'マイナスになれる（筋力など。マイナスは弱体扱い）' },
+      { k: 'num', key: 'max', label: '上限', optional: true, help: '量がこれを超えない（式も可）。空なら上限なし' },
       { k: 'text', key: 'desc', label: '説明文', multiline: true, help: '{stacks} に量が入る' },
       { k: 'flags', key: 'flags', label: 'エンジンの特別な働き', options: FLAGS, free: true },
       { k: 'modifiers', key: 'modifiers', label: '数値の補正', help: '値の式では stacks（この状態の量）が使える' },
       { k: 'triggers', key: 'triggers', label: 'トリガー', help: '「この状態自身（$self）」を増減・削除すると、使い切りの状態が作れる' },
       { k: 'enum', key: 'vfx', label: '付いた時の演出', options: vfxNames, empty: 'なし' },
+      { k: 'text', key: 'face', label: '主人公の表情', help: 'この状態が付いている間、主人公の顔をこの名前の表情にする（顔グラフィックに同じ名前の表情を足す）。「名前_hurt」「名前_pinch」「名前_happy」の表情も足すと、この状態の間の被弾・ピンチ・喜びの顔になる。空なら変えない' },
     ],
   },
 
@@ -102,9 +107,19 @@ export const KINDS: Record<ListKind, KindDef> = {
       { k: 'enum', key: 'rarity', label: 'レアリティ', options: RELIC_RARITIES },
       { k: 'text', key: 'desc', label: '説明文', multiline: true },
       { k: 'tags', key: 'pools', label: '出る主人公のプール', help: '空ならすべての主人公に出る', suggest: pools },
+      { k: 'bool', key: 'keep', label: '失わない（レリックを失う効果・交換で消えない）' },
       { k: 'modifiers', key: 'modifiers', label: '数値の補正（常時）' },
       { k: 'triggers', key: 'triggers', label: 'トリガー' },
       { k: 'effects', key: 'onPickup', label: '拾った時（冒険全体の効果）', run: true, help: 'イベントと同じ効果が使える（最大HP・ゴールド・カードを選んで取り除く・強化 など）' },
+      { k: 'effects', key: 'onBattleWon', label: '戦闘に勝った時（冒険全体の効果）', run: true, help: '報酬画面の前に働く。式で elite / boss（その戦闘なら1）が使える。選ばせたい時は「報酬のあとでイベントを始める」' },
+      { k: 'group', label: '戦闘中に使う', key: 'use', optional: '戦闘中に使えるようにする', make: { effects: [{ op: 'gainEnergy', amount: 1 }], charges: 1 }, help: 'ポーションのように自分のターンに押して使う。消えずに残り、回数だけ使える', fields: [
+        { k: 'effects', key: 'effects', label: '使った時の効果', help: '敵1体に向けた効果は、生きている先頭の敵に働く' },
+        { k: 'json', key: 'options', label: '選ばせる効果（任意）', help: '使うたびに1つ選ぶ。[{ "label": "エネルギーを3得る", "icon": "素材のキー（任意）", "effects": [ … ] }, …]。上の効果があれば、そちらが先に働く' },
+        { k: 'int', key: 'charges', label: '使える回数', min: 1 },
+        { k: 'enum', key: 'per', label: '回数の戻り方', options: [['', '戻らない（冒険全体で数える）'], ['battle', '戦闘ごとに戻る']] },
+        { k: 'cond', key: 'when', label: '使える条件', help: '空ならいつでも（例: turn == 1）' },
+        { k: 'tags', key: 'stages', label: '回数ごとの絵', help: '素材のキーを使える回数だけ。重ねて表示し、使った分（最初のものから）を暗くする。空なら印で表示' },
+      ] },
       { k: 'group', label: 'ショップ', key: 'shop', optional: 'ショップの値段を変える', fields: [
         { k: 'float', key: 'discount', label: '値引きの割合', step: 0.05, help: '0.5 で半額。複数持つと掛け合わせ' },
         { k: 'int', key: 'removalPrice', label: 'カード削除の料金（固定）', optional: true, help: '空なら通常どおり（使うたびに上がる）' },
@@ -162,6 +177,7 @@ export const KINDS: Record<ListKind, KindDef> = {
       { k: 'cond', key: 'when', label: '出る条件', help: '例: gold >= 100（空ならいつでも）' },
       { k: 'refList', key: 'chars', label: '出る主人公', to: 'characters', help: '空なら全員' },
       { k: 'bool', key: 'repeatable', label: '1回の冒険で何度も出る' },
+      { k: 'bool', key: 'startOnly', label: '冒険・幕の始まり専用（？マスには出ない）', help: 'ルールの「冒険の始まりのイベント」や幕の「始まりのイベント」に使う。変数に rand を書くと毎回違う選択肢を出せる（例: floor(rand * 3)）' },
       { k: 'custom', render: obj => varsEditor(obj) },
       { k: 'custom', render: obj => pagesEditor(obj) },
     ],
@@ -206,6 +222,21 @@ export const KINDS: Record<ListKind, KindDef> = {
     ],
   },
 
+  origins: {
+    label: '出自（主人公の前に選ぶ）',
+    sub: it => `レリック ${(it.relics as string[])?.length ?? 0}個${(it.chars as string[])?.length ? ` · ${(it.chars as string[]).join('・')}だけ` : ''}${it.locked ? ' · 非公開' : ''}`,
+    make: id => ({ id, name: '新しい出自', title: '', art: '', intro: '', relics: [] }),
+    fields: [
+      { k: 'text', key: 'name', label: '名前' },
+      { k: 'text', key: 'title', label: '肩書' },
+      { k: 'text', key: 'intro', label: '紹介文', multiline: true },
+      { k: 'asset', key: 'art', label: '選択画面の絵', prefix: 'portrait' },
+      { k: 'text', key: 'color', label: 'テーマ色', mono: true, placeholder: '#e8913a' },
+      { k: 'refList', key: 'relics', label: '最初にもらうレリック', to: 'relics', help: '主人公のレリックに足される' },
+      { k: 'refList', key: 'chars', label: '組める主人公', to: 'characters', help: '空なら全員' },
+      { k: 'bool', key: 'locked', label: '非公開（選択画面に出さない）' },
+    ],
+  },
   characters: {
     label: '主人公',
     sub: it => `HP ${it.hp} · エネルギー ${it.energy} · デッキ ${(it.deck as string[])?.length ?? 0}枚${it.locked ? ' · 非公開' : ''}`,
@@ -215,6 +246,7 @@ export const KINDS: Record<ListKind, KindDef> = {
       { k: 'text', key: 'title', label: '肩書' },
       { k: 'text', key: 'intro', label: '紹介文', multiline: true },
       { k: 'text', key: 'color', label: 'テーマ色', mono: true, placeholder: '#e8913a', help: '主人公選択の光などに使う' },
+      { k: 'text', key: 'role', label: 'クラス・職業（任意）', help: '結果画面で名前の下に出る短い言葉' },
       { k: 'int', key: 'hp', label: '最大HP', min: 1 },
       { k: 'int', key: 'gold', label: '最初のゴールド', min: 0 },
       { k: 'int', key: 'energy', label: '毎ターンのエネルギー', min: 0 },
@@ -224,6 +256,9 @@ export const KINDS: Record<ListKind, KindDef> = {
       { k: 'tags', key: 'cardPools', label: 'カードプール', help: 'カードとレリックの報酬を引くプール。カード側の「報酬プール」と合わせる', suggest: pools },
       { k: 'custom', render: obj => portraitEditor(obj) },
       { k: 'asset', key: 'selectArt', label: '選択画面の大きな絵（任意）', prefix: 'portrait' },
+      { k: 'asset', key: 'endingArt', label: 'クリアした時の一枚絵（任意）', prefix: 'ending' },
+      { k: 'asset', key: 'listArt', label: '選択画面の一覧の顔（任意）', prefix: 'portrait' },
+      { k: 'custom', render: obj => charMusicEditor(obj) },
       { k: 'int', key: 'potionSlots', label: 'ポーションの枠の数', optional: true, help: '空ならルールの値' },
       { k: 'refList', key: 'potions', label: '最初のポーション', to: 'potions' },
       { k: 'int', key: 'orbSlots', label: 'オーブの枠の数', optional: true, help: 'オーブを使う主人公だけ。空・0ならオーブなし（効果「オーブの枠を増減する」で増やせる）' },
@@ -255,6 +290,21 @@ function portraitEditor(obj: Record<string, unknown>): HTMLElement {
   draw();
   box.appendChild(grid);
   box.appendChild(h('p', { class: 'help' }, '512×512。normal は必須。hurt（被弾）・pinch（HP30%以下）・happy（勝利）が無ければ normal を使う'));
+  return box;
+}
+
+/** music that replaces the act's music while this character's run is on (per screen / battle kind) */
+function charMusicEditor(obj: Record<string, unknown>): HTMLElement {
+  const box = h('div', { class: 'fr wide' }, h('label', null, 'この主人公の音楽（任意）'));
+  const grid = h('div', { class: 'fields cols2' });
+  for (const [k, label] of BGM_SLOTS) {
+    const holder: Record<string, unknown> = { v: (obj.bgm as Record<string, string> | undefined)?.[k] };
+    grid.appendChild(h('div', { class: 'fr' }, h('label', null, label), assetPicker(holder, 'v', 'bgm', true, v => {
+      const m = (obj.bgm as Record<string, string> | undefined) ?? {}; if (v) m[k] = v; else delete m[k];
+      if (Object.keys(m).length) obj.bgm = m; else delete obj.bgm; touched();
+    })));
+  }
+  box.append(grid, h('p', { class: 'help' }, 'この主人公で遊んでいる間、幕・地域の音楽の代わりに流す。空の場面は幕の音楽のまま。遭遇ごとの音楽があればそちらが優先'));
   return box;
 }
 

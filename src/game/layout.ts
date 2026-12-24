@@ -7,29 +7,34 @@ import { parseDoc, buildTree, parseLayout as parseLayoutAttr } from './qlayout-c
 
 export interface QEl { uid: string; id: string; type: string; x: number; y: number; w: number; h: number; label: string; attrs: Record<string, string> }
 export interface QScreen { id: string; w: number; h: number; title: string; notes: string[]; els: QEl[] }
-export interface Layout { screens: Map<string, QScreen>; size: { w: number; h: number } }
+export interface Layout { screens: Map<string, QScreen>; size: { w: number; h: number }; /** strips kept clear for the clock and the home bar */ safe: { t: number; b: number } }
 
 export function parseLayoutText(text: string): { layout: Layout; errors: string[] } {
   const d = parseDoc(text);
   const screens = new Map<string, QScreen>();
   for (const it of d.items) if (it.kind === 'screen') screens.set(it.s.id, it.s as QScreen);
   const size = d.project?.size ?? { w: 390, h: 844 };
-  return { layout: { screens, size }, errors: d.errors as string[] };
+  const safe = { t: d.project?.safe?.t ?? 0, b: d.project?.safe?.b ?? 0 };
+  return { layout: { screens, size, safe }, errors: d.errors as string[] };
 }
 
-export interface Node { el: HTMLElement; spec: QEl }
-export interface BuiltScreen { id: string; root: HTMLElement; nodes: Node[]; byId: Map<string, Node> }
+/** spec is this node's own copy: y and h change when the screen is squeezed to fit the window (fit.ts) */
+export interface Node { el: HTMLElement; spec: QEl; /** the height in the layout, before squeezing */ fullH: number; parent?: Node }
+/** root covers the visible area (background); body holds the elements at the layout's coordinates */
+export interface BuiltScreen { id: string; source: QScreen; root: HTMLElement; body: HTMLElement; nodes: Node[]; byId: Map<string, Node> }
 
 export function buildScreen(s: QScreen): BuiltScreen {
   const root = document.createElement('div');
   root.className = 'q-screen';
   root.dataset.screen = s.id;
-  root.style.width = s.w + 'px';
-  root.style.height = s.h + 'px';
+  const body = document.createElement('div');
+  body.className = 'q-body';
+  body.style.height = s.h + 'px';
+  root.appendChild(body);
   const { roots, kids } = buildTree(s.els) as { roots: QEl[]; kids: Map<string, QEl[]> };
   const nodes: Node[] = [];
   const byId = new Map<string, Node>();
-  const make = (e: QEl, parent: HTMLElement, px: number, py: number) => {
+  const make = (e: QEl, parent: HTMLElement, px: number, py: number, up?: Node) => {
     const el = document.createElement(e.type === 'button' ? 'button' : 'div');
     if (el instanceof HTMLButtonElement) el.type = 'button';
     el.className = `q t-${e.type}`;
@@ -53,12 +58,12 @@ export function buildScreen(s: QScreen): BuiltScreen {
     }
     if (!e.attrs.bind && !ch.length) defaultContent(el, e);
     parent.appendChild(el);
-    const n = { el, spec: e };
+    const n: Node = { el, spec: { ...e }, fullH: e.h, parent: up };
     nodes.push(n); byId.set(e.id, n);
-    ch.forEach(k => make(k, el, e.x, e.y));
+    ch.forEach(k => make(k, el, e.x, e.y, n));
   };
-  roots.forEach(r => make(r, root, 0, 0));
-  return { id: s.id, root, nodes, byId };
+  roots.forEach(r => make(r, body, 0, 0));
+  return { id: s.id, source: s, root, body, nodes, byId };
 }
 
 /** layout="row|column|grid" and repeat="CxR" become flex/grid on the widget's own children */

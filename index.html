@@ -4,13 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
   <meta name="theme-color" content="#0b0c11">
+  <!-- 「ホーム画面に追加」で開くと、アドレスバーの無い全画面で遊べる（public/app/） -->
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="灯火の回廊">
+  <link rel="manifest" href="./app/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./app/icon-180.png">
   <title>灯火の回廊</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314161d'/%3E%3Crect x='22' y='16' width='20' height='32' rx='6' fill='%23e8913a'/%3E%3C/svg%3E">
 </head>
 <body>
   <div id="stage"><div class="q-host"></div></div>
-  <div id="boot">読み込み中…</div>
+  <div id="boot" class="boot-hold" role="status" aria-label="読み込み中">
+    <div class="boot-cap"><i class="boot-spin" aria-hidden="true"></i><div class="boot-sub">読み込み中…</div></div>
+  </div>
   <script type="module" src="/src/game/main.ts"></script>
 </body>
 </html>

@@ -30,7 +30,7 @@ export type F =
   | { k: 'statusMap'; key: string; label: string; help?: string }
   | { k: 'numMap'; key: string; label: string; help?: string }
   | { k: 'exprMap'; key: string; label: string; help?: string }
-  | { k: 'group'; label: string; key?: string; fields: F[]; optional?: string; help?: string; open?: boolean }
+  | { k: 'group'; label: string; key?: string; fields: F[]; optional?: string; help?: string; open?: boolean; /** what an optional group starts as */ make?: Obj }
   | { k: 'json'; key: string; label: string; help?: string }
   | { k: 'custom'; render: (obj: Record<string, unknown>) => HTMLElement };
 
@@ -121,7 +121,7 @@ function field(obj: Obj, f: F): HTMLElement {
         const t = f.key ? (obj[f.key] as Obj | undefined) : obj;
         clear(body);
         if (f.help) body.appendChild(h('p', { class: 'help' }, f.help));
-        if (!t && f.optional && f.key) { body.appendChild(button(f.optional, () => { obj[f.key!] = {}; touched(); draw(); })); return; }
+        if (!t && f.optional && f.key) { body.appendChild(button(f.optional, () => { obj[f.key!] = structuredClone(f.make ?? {}); touched(); draw(); })); return; }
         body.appendChild(renderFields(t ?? obj, f.fields));
         if (f.optional && f.key) body.appendChild(button('なくす', () => { delete obj[f.key!]; touched(); draw(); }, 'danger sm'));
       };
@@ -263,7 +263,7 @@ function defaultsFor(op: string, o: EffOpts, keepTo?: unknown): Effect {
   for (const [k, s] of Object.entries(reg[op]?.params ?? {})) {
     if (k === 'to') continue;
     if (s.required) e[k] = s.default ?? (s.type === 'num' ? 1 : s.type === 'effects' ? [] : s.type === 'status' ? 'strength' : s.type === 'card' || s.type === 'cardOrSelf' ? (ed.project.ids('cards')[0] ?? '')
-      : s.type === 'encounter' ? (ed.project.ids('encounters')[0] ?? '') : s.type === 'page' ? (o.pages?.()[0] ?? 'start') : '');
+      : s.type === 'enemy' ? (ed.project.ids('enemies')[0] ?? '') : s.type === 'encounter' ? (ed.project.ids('encounters')[0] ?? '') : s.type === 'event' ? (ed.project.ids('events')[0] ?? '') : s.type === 'page' ? (o.pages?.()[0] ?? 'start') : '');
     else if (s.type === 'effects') e[k] = [];
   }
   if (keepTo && reg[op]?.params.to) e.to = keepTo as Effect['to'];
@@ -284,7 +284,9 @@ function paramControl(e: Effect, k: string, s: ParamSpec, redraw: () => void, ca
     case 'relic': return select(String(e[k] ?? ''), idOptions('relics', s.help ?? '（ランダム）'), v => set(v || undefined));
     case 'orb': return select(String(e[k] ?? ''), idOptions('orbs', s.required ? undefined : '（指定なし）'), v => set(v || undefined));
     case 'encounter': return select(String(e[k] ?? ''), ed.project.merged('encounters').map(({ item }) => [item.id, `${item.id}（${(item.enemies as string[] ?? []).map(x => (ed.project.find('enemies', x)?.item.name as string) ?? x).join('・')}）`] as Opt), v => set(v));
+    case 'enemy': return select(String(e[k] ?? ''), idOptions('enemies'), v => set(v));
     case 'page': return select(String(e[k] ?? ''), (o.pages?.() ?? []).map(p => [p, p] as Opt), v => set(v));
+    case 'event': return select(String(e[k] ?? ''), idOptions('events'), v => set(v));
     case 'target': {
       const def = EFFECTS[e.op]?.defaultTo;
       const defLabel = typeof def === 'string' ? TARGET_LABELS[def] : def === null ? '—' : '効果に合わせる';
@@ -354,6 +356,7 @@ export function triggersEditor(list: Trigger[], commit: (l: Trigger[]) => void):
           h('div', { class: 'ep' }, h('span', { class: 'ep-l' }, 'N回ごと'), input(cond.every as number, v => setIf('every', v ? Number(v) : undefined), { type: 'number', class: 'mono num', min: 1 })),
           h('div', { class: 'ep' }, h('span', { class: 'ep-l' }, 'ターン'), input(cond.turn as number, v => setIf('turn', v ? Number(v) : undefined), { type: 'number', class: 'mono num', min: 1, placeholder: '毎' })),
           ed.project.ids('orbs').length ? h('div', { class: 'ep' }, h('span', { class: 'ep-l' }, 'オーブ'), select(String(cond.orb ?? ''), [['', '問わない'], ...idOptions('orbs')], v => setIf('orb', v))) : null,
+          h('div', { class: 'ep' }, h('span', { class: 'ep-l' }, '状態'), select(String(cond.status ?? ''), [['', '問わない'], ...idOptions('statuses')], v => setIf('status', v))),
           h('div', { class: 'ep wide' }, h('span', { class: 'ep-l' }, '条件式'), exprInput(t.when, v => { if (v === undefined) delete t.when; else t.when = String(v); commit(list); touched(); }, { cond: true, placeholder: '例: amount > 0' }))),
         h('div', { class: 'trg-do' }, h('span', { class: 'trg-when' }, 'すること'), effectsEditor(t.effects ??= []))));
     });

@@ -140,7 +140,9 @@
 | `select` | enum | `"choose"` | 選び方 `choose`=プレイヤーが選ぶ / `random`=ランダム / `top`=上から / `all`=すべて |
 | `count` | num | `1` | 枚数 |
 | `filter` | enum | `""` | 種類 `""`=どれでも / `attack`=アタック / `skill`=スキル / `power`=パワー / `status`=状態異常 / `curse`=呪い |
+| `tag` | string |  | タグ（このタグを持つカードだけ（空ならどれでも）） |
 | `prompt` | string |  | 選ぶときの案内文（空なら自動） |
+| `optional` | bool |  | 選ばなくてもよい（プレイヤーが選ぶ時、少なく選んだり選ばずに進んだりできる（空なら、手札以外から手札に加える時だけ選ばなくてよい。捨てる・廃棄など払う側の効果では付けない）） |
 
 #### `upgradeCards` — カードを強化（この戦闘中）
 
@@ -151,6 +153,7 @@
 | `pile` | enum | `"hand"` | 場所 `hand`=手札 / `draw`=山札 / `discard`=捨て札 / `all`=すべての山 |
 | `select` | enum | `"choose"` | 選び方 `choose`=プレイヤーが選ぶ / `random`=ランダム / `top`=上から / `all`=すべて |
 | `count` | num | `1` | 枚数 |
+| `optional` | bool | `true` | 選ばなくてもよい（プレイヤーが選ぶ時、少なく選んだり選ばずに進んだりできる） |
 
 #### `modifyCost` — コストを変える
 
@@ -164,6 +167,7 @@
 | `duration` | enum | `"combat"` | 期間 `turn`=このターン / `combat`=この戦闘中 |
 | `select` | enum | `"choose"` | 選び方（手札から選ぶ時） `choose`=プレイヤーが選ぶ / `random`=ランダム / `top`=上から / `all`=すべて |
 | `count` | num | `1` | 枚数（手札から選ぶ時） |
+| `optional` | bool |  | 選ばなくてもよい（手札から選ぶ時、少なく選んだり選ばずに進んだりできる（空なら、コストを下げる時だけ選ばなくてよい）） |
 
 #### `cardVar` — このカードの数値を変える
 
@@ -173,6 +177,44 @@
 | --- | --- | --- | --- |
 | `name` * | string |  | 変数名（式から card.名前 で読める） |
 | `add` * | num |  | 増減 |
+
+#### `playCard` — 手札のカードを使う（コストなし）
+
+既定の受け手: なし
+
+| 項目 | 型 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `select` | enum | `"choose"` | 選び方 `choose`=プレイヤーが選ぶ / `random`=ランダム / `top`=上から / `all`=すべて |
+| `count` | num | `1` | 枚数 |
+| `filter` | enum | `""` | 種類 `""`=どれでも / `attack`=アタック / `skill`=スキル / `power`=パワー / `status`=状態異常 / `curse`=呪い |
+| `keyword` | enum | `""` | キーワードで絞る `""`=どれでも / `retain`=保留 / `exhaust`=廃棄 / `ethereal`=エセリアル / `innate`=天賦 |
+| `tag` | string |  | タグ（このタグを持つカードだけ（空ならどれでも）） |
+| `optional` | bool | `true` | 選ばなくてもよい（プレイヤーが選ぶ時、少なく選んだり選ばずに進んだりできる） |
+
+#### `addKeyword` — カードにキーワードを付ける（この戦闘中）
+
+既定の受け手: なし
+
+| 項目 | 型 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `keyword` * | enum | `"retain"` | キーワード `retain`=保留 / `exhaust`=廃棄 / `ethereal`=エセリアル / `innate`=天賦 |
+| `which` | enum | `"hand"` | どのカード `this`=このカード / `hand`=手札から選ぶ / `handAll`=手札すべて |
+| `select` | enum | `"choose"` | 選び方（手札から選ぶ時） `choose`=プレイヤーが選ぶ / `random`=ランダム / `top`=上から / `all`=すべて |
+| `count` | num | `1` | 枚数（手札から選ぶ時） |
+| `optional` | bool | `true` | 選ばなくてもよい（手札から選ぶ時、少なく選んだり選ばずに進んだりできる） |
+| `prompt` | string |  | 選ぶときの案内文（空なら「（キーワード）を付けるカードを選ぶ」） |
+
+#### `discover` — 候補から1枚選んで加える
+
+既定の受け手: なし
+
+| 項目 | 型 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `tag` * | string |  | 候補のタグ（このタグを持つカードから選ぶ） |
+| `options` | num | `3` | 候補の数 |
+| `pile` | enum | `"hand"` | 加える先 `hand`=手札 / `drawTop`=山札の一番上 / `discard`=捨て札 |
+| `upgraded` | bool | `false` | 強化済み |
+| `free` | bool | `false` | このターンはコスト0 |
 
 #### `replayCard` — このカードをもう一度使う
 
@@ -280,6 +322,16 @@
 
 ### 組み合わせ
 
+#### `summon` — 敵を呼び出す
+
+既定の受け手: なし
+
+| 項目 | 型 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `enemy` * | enemy |  | 敵 |
+| `count` | num | `1` | 数 |
+| `max` | num | `0` | 同じ敵の上限（生きている同じ敵がこの数になったら呼ばない（0 = 上限なし）） |
+
 #### `repeat` — 繰り返す
 
 既定の受け手: なし
@@ -288,6 +340,15 @@
 | --- | --- | --- | --- |
 | `times` * | num |  | 回数 |
 | `effects` | effects |  | 繰り返す効果 |
+
+#### `forEach` — 一人ずつ
+
+既定の受け手: `allEnemies`
+
+| 項目 | 型 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `effects` | effects |  | 一人ずつ行う効果（中の効果では target がその一人になる（例: 回数を target.poison にすると、敵ごとにその敵の毒の数だけ当たる）） |
+| `to` | target |  | 対象 |
 
 #### `if` — 条件で分ける
 
@@ -353,7 +414,7 @@
 | --- | --- | --- | --- |
 | `count` * | num |  | 枚数 |
 
-`*` は必須。型の意味: num=数値か式 / int=整数 / bool=真偽 / string=文字 / cond=条件式 / enum=選択肢 / status=状態ID / card=カードID / cardOrSelf=カードIDか `$self` / target=受け手 / relic=レリックID / encounter=遭遇ID / page=イベントのページ / effects=効果の入れ子
+`*` は必須。型の意味: num=数値か式 / int=整数 / bool=真偽 / string=文字 / cond=条件式 / enum=選択肢 / status=状態ID / card=カードID / cardOrSelf=カードIDか `$self` / target=受け手 / relic=レリックID / encounter=遭遇ID / page=イベントのページ / event=イベントID / effects=効果の入れ子
 
 ### 受け手（to）
 
@@ -366,9 +427,9 @@
 | `allAllies` | 味方全員 |
 | `all` | 全員 |
 
-## 冒険の効果（イベント・レリックを拾った時）
+## 冒険の効果（イベント・レリックを拾った時・戦闘に勝った時）
 
-イベントの選択肢の `effects` と、レリックの `onPickup` に並べる部品です。戦闘の外で、デッキ・HP・ゴールド・レリックを変えます。
+イベントの選択肢の `effects` と、レリックの `onPickup`（拾った時）・`onBattleWon`（戦闘に勝った時。報酬画面の前に働き、式で `elite` / `boss` が使える）に並べる部品です。戦闘の外で、デッキ・HP・ゴールド・レリックを変えます。
 
 ```json
 { "label": "{bet}ゴールド賭ける", "enableIf": "gold >= bet", "effects": [
@@ -377,7 +438,7 @@
 ] }
 ```
 
-- 式で使える変数: `gold` `hp` `maxHp` `hpPct` `floor`（今の階、1始まり）`deck` `deck.<種類>` `deck.upgradable` `relics` `relic.<ID>`（持っていれば1）`removals`（ショップで削除した回数）と、イベントの `vars`。
+- 式で使える変数: `gold` `hp` `maxHp` `hpPct` `floor`（今の階、1始まり）`deck` `deck.<種類>` `deck.upgradable` `relics` `relics.losable`（ランダムな loseRelic で失いうる数。初期と「失わない」レリックを除く）`relic.<ID>`（持っていれば1）`removals`（ショップで削除した回数）`counter.<名前>`（setCounter / addCounter の数）`battleStatus.<状態ID>`（gainBattleStatus の量）と、イベントの `vars`。
 - カードを選ばせる効果（取り除く・強化・変化・複製・見せて選ばせる）は画面で選ぶまで待ち、残りの効果はそのあとに続きます。
 
 ### HP・ゴールド
@@ -417,6 +478,13 @@
 | 項目 | 型 | 既定 | 説明 |
 | --- | --- | --- | --- |
 | `amount` * | num |  | 量 |
+
+#### `gainBattleStatus` — 毎戦闘の開始時に状態を得る（この冒険の間ずっと）
+
+| 項目 | 型 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `status` * | status |  | 状態 |
+| `stacks` * | num | `1` | 量（マイナスで減らす。今の量は式で battleStatus.<状態ID>） |
 
 ### デッキ
 
@@ -473,6 +541,15 @@
 | `select` | enum | `"choose"` | 選び方 `choose`=プレイヤーが選ぶ / `random`=ランダム |
 | `filter` | enum | `""` | 種類 `""`=どれでも / `attack`=アタック / `skill`=スキル / `power`=パワー / `status`=状態異常 / `curse`=呪い |
 
+#### `enchantCards` — カードにエンチャントを付ける
+
+| 項目 | 型 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `ench` * | string |  | エンチャント（rules.json → enchantments のID） |
+| `count` | num | `1` | 枚数 |
+| `select` | enum | `"choose"` | 選び方 `choose`=プレイヤーが選ぶ / `random`=ランダム |
+| `filter` | enum | `""` | 種類 `""`=どれでも / `attack`=アタック / `skill`=スキル / `power`=パワー / `status`=状態異常 / `curse`=呪い |
+
 #### `duplicateCard` — カードを複製する
 
 | 項目 | 型 | 既定 | 説明 |
@@ -508,9 +585,30 @@
 
 | 項目 | 型 | 既定 | 説明 |
 | --- | --- | --- | --- |
-| `relic` | relic |  | レリック（空なら持っている中からランダム（初期レリックは除く）） |
+| `relic` | relic |  | レリック（空なら持っている中からランダム（初期レリックは除く）。「失わない」レリックは指定しても残る） |
+| `starter` | bool | `false` | 初期レリックを失う（ボスのレリックとの交換用） |
 
 ### 組み合わせ・進行
+
+#### `setCounter` — 冒険の数を決める
+
+| 項目 | 型 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `name` * | string |  | 名前（式では counter.<名前>（まだ無ければ0）） |
+| `value` * | num | `0` | 値 |
+
+#### `addCounter` — 冒険の数を増やす
+
+| 項目 | 型 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `name` * | string |  | 名前（式では counter.<名前>（まだ無ければ0）） |
+| `amount` | num | `1` | 量 |
+
+#### `queueEvent` — 報酬のあとでイベントを始める
+
+| 項目 | 型 | 既定 | 説明 |
+| --- | --- | --- | --- |
+| `event` * | event |  | イベント（レリックの「戦闘に勝った時」で選択肢を出したい時に。報酬画面を出たあとに始まる（幕のボスのあとは出ない）） |
 
 #### `if` — もし〜なら
 
@@ -551,8 +649,10 @@
 { "on": "attacked", "by": "self", "when": "amount > 0", "if": { "cardType": "attack" }, "effects": [ { "op": "damage", "amount": "stacks", "kind": "raw", "to": "target" } ] }
 ```
 
-- `when`: 条件式（成り立つ時だけ）。`if`: `cardType` / `cardTypeNot` / `every`（N回に1回）/ `turn`（Nターン目）/ `orb`（生成・発動したオーブの種類）
+- `when`: 条件式（成り立つ時だけ）。`if`: `cardType` / `cardTypeNot` / `every`（N回に1回）/ `turn`（Nターン目）/ `orb`（生成・発動したオーブの種類）/ `status`（増えた・与えた状態の種類。statusGained・debuffApplied で使う）
 - 状態のトリガーでは `stacks` が自分の量、`"status": "$self"` が自分の状態IDを指します。
+- レリックの `use`（`effects` / `charges` / `per` / `when` / `stages`）は、戦闘中にプレイヤーが押して使う効果です。トリガーではなく、ここの効果をそのまま並べます（カードを選ぶ効果も画面で選べます）。
+- トリガーの効果はふつうプレイヤーに選ばせず自動で決まります（カードを選ぶ効果はランダム、占術は呪い・状態異常だけ捨てる）。ただし主人公自身の状態・レリック・オーブの `turnStart` だけは、カードを引く前にプレイヤーに選ばせます（レリックで毎ターン占術 など）。
 
 ### いつ（on）
 
@@ -577,6 +677,8 @@
 | `potionUsed` | ポーションを使った時 |
 | `orbChanneled` | オーブを生成した時 |
 | `orbEvoked` | オーブを発動した時 |
+| `cardRetained` | カードを保留した時（ターン終了時に手札に残った） |
+| `turnDrawn` | ターン開始時にカードを引いた後（ターン開始時の効果がすべて済んでから） |
 
 ### 誰に起きた時（by）
 
@@ -589,9 +691,15 @@
 
 ## 数値補正（modifiers）
 
+状態・レリック・カード（手札にある間 `handModifiers`）に付けます。
+
 ```json
 { "stat": "attackDealt", "op": "mul", "value": 0.75, "when": "" }
 ```
+
+- カードの `tags`（自由な目印の配列）は、式で `hand.tag.<タグ>`（手札の枚数）・`card.tag.<タグ>` と読め、`moveCards` の `tag` で絞れます。
+- 敵の `tags`（自由な目印の配列）に `boss` などを入れると、vfx.json の `enemy.death.<タグ>` があればその演出で倒れます（敵ごとの `vfx.death` が先、無ければ共通の `enemy.death`）。
+- 状態の `max` は量の上限（式も可）です。
 
 ### 補正する数値（stat）
 
@@ -604,6 +712,7 @@
 | `drawPerTurn` | ターン開始時に引く枚数 |
 | `energyPerTurn` | ターン開始時のエネルギー |
 | `healReceived` | 回復量 |
+| `randomTarget` | 1以上なら単体カードの対象がランダム |
 
 ### 演算（op）
 
@@ -621,10 +730,13 @@
 | `noDraw` | カードを引けない |
 | `negateDebuff` | 次の弱体を無効にして1減る（結界） |
 | `preventHpLoss` | 次のHP減少を防いで1減る（緩衝） |
+| `endure` | HPが0になる代わりに1で踏みとどまって1減る（戦闘続行） |
 | `cannotPlay:attack` | アタックを使えない |
 | `cannotPlay:skill` | スキルを使えない |
 | `cannotPlay:power` | パワーを使えない |
 | `hidden` | 状態アイコンに出さない |
+| `minion` | 手下: ほかの敵がいなくなると一緒に消える（敵に付ける） |
+| `retainHand` | ターン終了時に手札を捨てない（エセリアルは消える） |
 
 ### 重なり方（stacking）
 
@@ -684,11 +796,12 @@
 ```
 式で使える変数:
 X（Xコストで払ったエネルギー） / stacks（状態の量） / amount（イベントの量: 受けたダメージなど） / turn / energy
-hand.count・hand.attack… / draw.count / discard.count / exhaust.count / enemies（生きている敵の数）
-cardsThisTurn / attacksThisTurn / skillsThisTurn / cardsThisCombat
-self.hp / self.maxHp / self.hpPct / self.block / self.<状態ID>（例: self.strength）/ self.hpLostThisTurn
+hand.count・hand.attack… / hand.tag.<タグ>（そのタグのカードが手札に何枚）/ hand.retain（保留のカードが手札に何枚）/ draw.count / discard.count / exhaust.count / enemies（生きている敵の数）/ enemies.attacking（攻撃予定の敵の数）
+cardsThisTurn / attacksThisTurn / skillsThisTurn / cardsThisCombat / discardsThisCombat（この戦闘で手札から捨てた枚数）
+self.hp / self.maxHp / self.hpPct / self.block / self.<状態ID>（例: self.strength）/ self.hpLostThisTurn / self.buffs・self.debuffs（強化・弱体の種類の数）
 target.…（同じ形。target.intentAttack は相手が攻撃予定なら1）/ player.…
-card.<変数名>（カードの変数）/ card.upgraded / card.cost
+card.<変数名>（カードの変数）/ card.upgraded / card.cost / card.tag.<タグ>（そのタグがあれば1）/ card.held（保留して手札に残ったターン数）
+gold（所持金。戦闘中に得た分も入る）
 orbs.count（オーブの数）/ orbs.slots（枠の数）/ orbs.empty（空き枠）/ orbs.unique（種類の数）/ orbs.<オーブID>（その種類の数）
 orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数・左から何番目か）
 演算: + - * / %、比較 < <= > >= == !=、&& || !、a ? b : c、min max floor ceil round abs
@@ -702,6 +815,7 @@ orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数
 | `ethereal` | エセリアル |
 | `retain` | 保留 |
 | `innate` | 天賦 |
+| `unremovable` | 除去不可 |
 
 ### カードの対象（target）
 
@@ -811,7 +925,7 @@ orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数
 
 ## 画面・部品・アクション
 
-画面ID: `TITLE` `CHARSELECT` `MAP` `BATTLE` `REWARD` `REST` `SHOP` `EVENT` `RESULT`
+画面ID: `TITLE` `ORIGINSELECT` `CHARSELECT` `MAP` `BATTLE` `REWARD` `REST` `SHOP` `EVENT` `RESULT`
 
 ### 部品（bind）
 
@@ -820,16 +934,26 @@ orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数
 | `title.bg` | 背景（theme.backgrounds の画面ごとの絵） |
 | `title.name` | ゲームのタイトル |
 | `title.sub` | サブタイトル |
+| `title.continue` | つづきから（中断データが無い間は押せない） |
 | `title.portrait` | 最初の主人公の顔 |
 | `title.intro` | 主人公の紹介 |
 | `title.start` | 「はじめから」ボタンの文字 |
 | `sound.toggle` | 音のオン・オフ |
 | `menu.button` | ☰ メニューのボタン（on="tap: openMenu"。rules.json → ui.menu が切ってあれば隠れる） |
 | `codex.button` | 図鑑のボタン（on="tap: openCodex"。rules.json → ui.codex で切ってあれば隠れる） |
+| `originselect.title` | 出自選択の見出し。文字は text の originselect.title |
+| `originselect.art` | 選んでいる出自の絵 |
+| `originselect.name` | 出自の名前と肩書 |
+| `originselect.info` | 出自の紹介と、最初にもらえるレリックの説明（全員に共通のものは出さない） |
+| `originselect.relics` | 出自でもらえるレリックを、アイコン・名前・効果の行で並べる（originselect.info の代わりに使う。全員に共通のものは出さない） |
+| `originselect.list` | 出自の一覧（タップで選ぶ。折り返して並ぶ） |
 | `charselect.title` | 主人公選択の見出し |
 | `charselect.art` | 選んでいる主人公の絵 |
 | `charselect.name` | 名前と肩書 |
 | `charselect.info` | 紹介と初期ステータス |
+| `charselect.intro` | 主人公の紹介文だけ（charselect.info を分けて置きたい時）。文の中で改行すると段落に分かれるので、セリフを分けて見せられる |
+| `charselect.stats` | 初期ステータスのタイル（HP・エネルギー・所持金・初期デッキの枚数） |
+| `charselect.relics` | 最初のレリックを、アイコン・名前・効果の行で並べる |
 | `charselect.list` | 主人公の一覧（タップで選ぶ） |
 | `charselect.ascension` | アセンション（難易度）の選択。◀▶で切り替え、そのレベルの内容を表示。rules.json → ascension が無ければ隠れる |
 | `player.face` | 主人公の顔（表情が変わる） |
@@ -838,6 +962,10 @@ orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数
 | `player.hpBlock` | HPとブロックのゲージ（戦闘） |
 | `player.statuses` | 主人公の状態アイコン |
 | `player.orbs` | オーブの枠（左から発動。数字は通常効果の値。タップで説明。枠が0の主人公では空） |
+| `player.relicUses` | 戦闘中に使えるレリック（relics の use。残りの回数を印で表示。高さが40以上なら名前も出る。タップで確認を開く） |
+| `relicUse.info` | 使えるレリックの確認の中身（名前・残りの回数・説明。show="relicUse" の重ね表示に置く） |
+| `relicUse.options` | 使えるレリックの、選べる効果の一覧（use.options。タップで選び、relicUse.use で使う。無ければ空） |
+| `relicUse.use` | 使えるレリックを使うボタン（on="tap: useRelic"。使えない時は押せない） |
 | `run.floor` | 階層 |
 | `run.gold` | 所持金 |
 | `run.relics` | レリックの一覧 |
@@ -853,6 +981,7 @@ orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数
 | `pile.draw` | 山札ボタン |
 | `pile.discard` | 捨て札ボタン |
 | `pile.exhaust` | 廃棄ボタン |
+| `pile.hand` | 手札の一覧ボタン（手札をカードの一覧で見る） |
 | `pile.title` | 山札・捨て札一覧の見出し |
 | `pile.cards` | 山札・捨て札のカード一覧 |
 | `choice.prompt` | カード選択の案内文 |
@@ -873,6 +1002,13 @@ orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数
 | `result.portrait` | 結果画面の顔 |
 | `result.title` | 勝敗 |
 | `result.stats` | 記録 |
+| `result.score` | スコアとシード |
+| `result.tap` | 一枚絵を見せている間の「タップで結果へ」の文字（show="endingArt" と一緒に使う） |
+| `result.servant` | 結果画面の主人公（顔・見出し・名前・クラス role）。見出しは text の result.servant |
+| `result.origin` | 結果画面の出自（絵・見出し・名前）。見出しは text の result.d.origin。出自が無ければ空 |
+| `result.details` | 細かい結果（到達・戦闘・持ち物の表） |
+| `charselect.seed` | シード指定ボタンの文字 |
+| `history.list` | これまでの冒険の記録（タイトルの「記録」） |
 | `run.potions` | ポーションの枠（タップで使う・捨てる） |
 | `reward.relicTitle` | ボスのレリックを選ぶシートの見出し |
 | `reward.relicChoices` | ボスのレリックの候補（タップで1つ取る） |
@@ -892,22 +1028,25 @@ orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数
 | `event.name` | イベントの名前 |
 | `event.text` | イベントの文章 |
 | `event.options` | イベントの選択肢（ボタンの列） |
+| `rest.actions` | 焚き火の追加の行動（レリックや rules.rest.actions。掘る・瞑想など） |
 | `deckpick.title` | デッキから選ぶ時の案内文 |
 | `deckpick.cards` | 選べるカード |
 | `deckpick.confirm` | 決定ボタン |
-| `deckpick.cancel` | やめる／選ばないボタン |
+| `deckpick.cancel` | やめる／選ばない／戻るボタン |
 
 ### アクション（on="tap: …"）
 
 | アクション | 働き |
 | --- | --- |
-| `newRun` | 新しい冒険（主人公が2人以上なら選択画面へ） |
+| `newRun` | 新しい冒険（出自があれば出自の選択へ、主人公が2人以上なら主人公の選択へ） |
+| `pickOrigin` | 選んだ出自で主人公の選択へ進む（主人公が1人ならそのまま出発） |
 | `startRun` | 選んだ主人公で冒険を始める |
 | `continueRun` | 保存した冒険の続き |
 | `abandonRun` | 保存を消す |
 | `toTitle` | タイトルへ |
 | `open` | 重ね表示を開く（open → ID） |
 | `close` | 重ね表示を閉じる（close → ID） |
+| `openIf` | フラグが立っていれば重ね表示を開き、後ろの操作はしない（openIf(hasSave) → ID / tap: newRun で、中断データがある時だけ確認を挟む） |
 | `showPile` | 山を表示（showPile(draw\|discard\|exhaust)） |
 | `endTurn` | ターン終了 |
 | `confirmChoice` | カード選択を決定 |
@@ -925,7 +1064,12 @@ orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数
 | `usePotion` | メニューで選んだポーションを使う |
 | `discardPotion` | メニューで選んだポーションを捨てる |
 | `closePotion` | ポーションのメニューを閉じる |
+| `useRelic` | 確認中の使えるレリックを使う |
+| `closeRelicUse` | 使えるレリックの確認を閉じる |
 | `closeRelicChoice` | ボスのレリックのシートを閉じる（あとで選ぶ） |
+| `setSeed` | 次の冒険のシードを入力する（空ならランダム） |
+| `clearHistory` | 冒険の記録を消す |
+| `showResult` | 結果画面で、一枚絵の上に結果を出す |
 
 ### UIスキンの部品（skin）
 
@@ -995,6 +1139,7 @@ orb.<変数名>・orb.index（オーブの効果の中: このオーブの変数
 | 値 | 意味 |
 | --- | --- |
 | `TITLE` | タイトル |
+| `ORIGINSELECT` | 出自選択 |
 | `CHARSELECT` | 主人公選択 |
 | `MAP` | マップ |
 | `REWARD` | 報酬・宝箱 |

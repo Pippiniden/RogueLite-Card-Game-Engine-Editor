@@ -28,6 +28,7 @@ const page = (title: string, intro: string, ...body: (Node | null)[]) => h('div'
 const card = (title: string, ...body: (Node | null | string)[]) => h('section', { class: 'box' }, h('h3', null, title), ...body);
 
 /* ----- rules ----- */
+const eventOpts = (): [string, string][] => ed.project.merged('events').map(({ item }) => [item.id, `${item.id}（${item.name as string ?? ''}）`] as [string, string]);
 /** the run's acts: names, map overrides, heal between acts, art and music per act */
 function actsCard(): HTMLElement {
   const R = 'rules' as const;
@@ -52,7 +53,14 @@ function actsCard(): HTMLElement {
           acts.length > 1 ? button('×', () => { acts.splice(i, 1); save(); draw(); }, 'icon danger', { title: 'この幕を削除' }) : null),
         h('div', { class: 'inline' }, mapNum('floors', '階層の数'), mapNum('width', '横幅'), mapNum('paths', '道の本数'),
           i ? h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, '入る時に回復(%)'), input(a.healPercent as number, v => { a.healPercent = v === '' ? undefined : Number(v); save(); }, { type: 'number', class: 'mono num', placeholder: '100', min: 0, max: 100 })) : null),
-        h('div', { class: 'inline' }, art('backgrounds', 'MAP', 'マップの背景', false), art('backgrounds', 'BATTLE', '戦闘の背景', false), art('bgm', 'MAP', 'マップの音楽', true), art('bgm', 'battle', '戦闘の音楽', true), art('bgm', 'boss', 'ボス戦の音楽', true)),
+        h('div', { class: 'inline' },
+          h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, i ? '幕の始まりのイベント（古代の存在）' : '冒険の始まりのイベント（Neow）'), select(String(a.startEvent ?? ''), [['', i ? '（なし）' : '（ルール全体の設定）'], ...eventOpts()], v => { a.startEvent = v || undefined; save(); })),
+          h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, '報酬が強化済みの確率'), input(a.upgradedChance as number, v => { a.upgradedChance = v === '' ? undefined : Number(v); save(); }, { type: 'number', class: 'mono num', step: 0.05, min: 0, max: 1, placeholder: String(val(R, ['rewards', 'upgradedChance']) ?? '') }))),
+        row('始まりの語り', textarea(((a.prologues as string[][] | undefined) ?? []).map(p => p.join('\n')).join('\n\n'), v => {
+          const list = v.split(/\n\s*\n/).map(p => p.split('\n').map(l => l.trim()).filter(Boolean)).filter(p => p.length);
+          a.prologues = list.length ? list : undefined; save();
+        }, { rows: 5 }), '幕に入る前に1行ずつ出る文。空の行で区切ると候補になり、冒険ごとに1つ選ばれる', true),
+        h('div', { class: 'inline' }, art('backgrounds', 'PROLOGUE', '語りの背景', false), art('backgrounds', 'MAP', 'マップの背景', false), art('backgrounds', 'BATTLE', '戦闘の背景', false), art('bgm', 'MAP', 'マップの音楽', true), art('bgm', 'battle', '戦闘の音楽', true), art('bgm', 'boss', 'ボス戦の音楽', true)),
         h('div', { class: 'btnrow' }, button(`▶ 第${i + 1}幕から試す`, () => playtest({ run: { char: ed.project.ids('characters')[0] ?? '', act: i + 1 } }), 'sm'))));
     });
     box.appendChild(button('＋ 幕を追加', () => { acts.push({ name: `第${acts.length + 1}幕`, healPercent: 75 }); save(); draw(); }, 'sm'));
@@ -139,7 +147,9 @@ export function rulesSection(): HTMLElement {
       row('焚き火が出る最初の階', numIn(R, ['map', 'restMinFloor'])),
       row('ノードの出やすさ', h('div', { class: 'inline' }, NODE_KINDS.map(([k, l]) => h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, l), numIn(R, ['map', 'weights', k], { min: 0 }))))),
       row('出る最初の階', h('div', { class: 'inline' }, NODE_KINDS.filter(([k]) => k !== 'battle').map(([k, l]) => h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, l), numIn(R, ['map', 'minFloor', k], { min: 0, placeholder: k === 'elite' ? String(val(R, ['map', 'eliteMinFloor']) ?? 0) : k === 'rest' ? String(val(R, ['map', 'restMinFloor']) ?? 0) : '0' })))), '0 = 1階目。1階目はいつも戦闘'),
-      row('「？」マスの中身', h('div', { class: 'inline' }, [['event', 'イベント'], ['battle', '戦闘'], ['elite', 'エリート'], ['shop', 'ショップ'], ['treasure', '宝箱']].map(([k, l]) => h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, l), numIn(R, ['unknown', k], { min: 0 })))), '入った時にこの比で決まる。イベントが尽きたら戦闘'))),
+      row('「？」マスの中身', h('div', { class: 'inline' }, [['event', 'イベント'], ['battle', '戦闘'], ['elite', 'エリート'], ['shop', 'ショップ'], ['treasure', '宝箱']].map(([k, l]) => h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, l), numIn(R, ['unknown', k], { min: 0 })))), '入った時にこの比で決まる。イベントが尽きたら戦闘'),
+      row('「？」マスの補正', checkbox(!!val(R, ['unknownRamp']), 'イベント以外が出なかったら、次はその分出やすくする', v => put(R, ['unknownRamp'], v || undefined)), 'Slay the Spire と同じ。出たものは元の比に戻り、イベントは残りの比になる'),
+      row('冒険の始まりのイベント', select(String(val(R, ['startEvent']) ?? ''), [['', '（なし）'], ...eventOpts()], v => put(R, ['startEvent'], v || undefined)), 'Neow のような最初の恩恵。イベントの「冒険・幕の始まり専用」をオンにすると ？マスには出ない'))),
     card('ショップ', h('div', { class: 'fields' },
       row('カードの数', numIn(R, ['shop', 'cards'], { min: 0 }), 'この主人公のプールから'),
       row('共通カードの数', numIn(R, ['shop', 'colorless'], { min: 0 }), 'colorless プールから'),
@@ -153,7 +163,8 @@ export function rulesSection(): HTMLElement {
       row('', button('▶ ショップを試す', () => playtest({ shop: { char: ed.project.ids('characters')[0] ?? '', gold: 300 } }), 'sm')))),
     card('報酬', h('div', { class: 'fields' },
       row('カードの候補数', numIn(R, ['rewards', 'cardChoices'], { min: 1 })),
-      row('強化済みで出る確率', numIn(R, ['rewards', 'upgradedChance'], { step: 0.01, min: 0, max: 1 })),
+      row('強化済みで出る確率', numIn(R, ['rewards', 'upgradedChance'], { step: 0.01, min: 0, max: 1 }), '幕ごとに変える時は「幕」で。レアは強化済みで出ない'),
+      row('レアの出にくさの補正', h('div', { class: 'inline' }, h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, '始まり(%)'), numIn(R, ['rewards', 'rareOffset', 'start'], { placeholder: '-5' })), h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, 'コモンごとに(%)'), numIn(R, ['rewards', 'rareOffset', 'step'], { placeholder: '1' })), h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, '上限(%)'), numIn(R, ['rewards', 'rareOffset', 'max'], { placeholder: '40' }))), 'レアが出ないと少しずつ出やすくなり、出たら始まりに戻る（ボス報酬は対象外）。空なら補正なし'),
       row('通常戦のレアリティ比', rarity('normal')), row('エリート戦のレアリティ比', rarity('elite')), row('ボス戦のレアリティ比', rarity('boss')),
       row('通常戦のゴールド', gold('normal')), row('エリート戦のゴールド', gold('elite')), row('ボス戦のゴールド', gold('boss')),
       row('レリックのレアリティ比', h('div', { class: 'inline' }, ['common', 'uncommon', 'rare'].map(k => h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, k), numIn(R, ['rewards', 'relicRarity', k], { min: 0 })))), '宝箱・エリート・イベントのレリック。空なら全部同じ確率'))),
@@ -471,7 +482,7 @@ export function packsSection(rerender: () => void): HTMLElement {
 }
 
 /* ----- issues ----- */
-const KIND_LABEL: Record<string, string> = { cards: 'カード', statuses: '状態', relics: 'レリック', enemies: '敵', encounters: '遭遇', characters: '主人公', layout: '画面配置', theme: '見た目', plugins: 'プラグイン', assets: '素材', project: 'プロジェクト' };
+const KIND_LABEL: Record<string, string> = { cards: 'カード', statuses: '状態', relics: 'レリック', enemies: '敵', encounters: '遭遇', characters: '主人公', origins: '出自', layout: '画面配置', theme: '見た目', plugins: 'プラグイン', assets: '素材', project: 'プロジェクト' };
 export function issuesSection(go: (sec: string, id?: string) => void): HTMLElement {
   const body = h('div');
   const draw = () => {

@@ -29,6 +29,9 @@ export function movesEditor(obj: Record<string, unknown>): HTMLElement {
           h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, '名前'), input(mv.name, v => { mv.name = v; touched(); })),
           h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, '予告の種類'), select(mv.intent, INTENTS, v => { mv.intent = v as MoveDef['intent']; touched(); })),
           button('×', () => { delete d.moves[key]; touched(); draw(); drawAi(); }, 'icon danger', { title: 'この行動を削除' })),
+        h('div', { class: 'move-head' },
+          h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, '説明（空なら効果から自動）'), input(mv.desc ?? '', v => { if (v) mv.desc = v; else delete mv.desc; touched(); })),
+          h('span', { class: 'ep' }, h('span', { class: 'ep-l' }, '戦闘中だけ足す説明'), input(mv.live ?? '', v => { if (v) mv.live = v; else delete mv.live; touched(); }))),
         effectsEditor(mv.effects ??= [])));
     }
     list.appendChild(button('＋ 行動を追加', () => { let k = 'move', n = 2; while (d.moves[k]) k = `move${n++}`; d.moves[k] = { name: '新しい行動', intent: 'attack', effects: [{ op: 'damage', amount: 6 }] }; touched(); draw(); drawAi(); }, 'sm'));

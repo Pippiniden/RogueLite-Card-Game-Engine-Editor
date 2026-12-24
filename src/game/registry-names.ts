@@ -2,7 +2,7 @@
    `npm run check` warns when layout.qlayout uses a name that is not here, and the editor offers them.
    Plugins can add more at run time (registerWidget / registerAction). */
 
-export const SCREEN_IDS = ['TITLE', 'CHARSELECT', 'MAP', 'BATTLE', 'REWARD', 'REST', 'SHOP', 'EVENT', 'RESULT'] as const;
+export const SCREEN_IDS = ['TITLE', 'ORIGINSELECT', 'CHARSELECT', 'MAP', 'BATTLE', 'REWARD', 'REST', 'SHOP', 'EVENT', 'RESULT'] as const;
 export type ScreenId = typeof SCREEN_IDS[number];
 
 /** shop, event and the out-of-combat card picker (src/game/run-screens.ts) */
@@ -26,10 +26,11 @@ export const RUN_WIDGET_INFO = {
   'event.name': 'イベントの名前',
   'event.text': 'イベントの文章',
   'event.options': 'イベントの選択肢（ボタンの列）',
+  'rest.actions': '焚き火の追加の行動（レリックや rules.rest.actions。掘る・瞑想など）',
   'deckpick.title': 'デッキから選ぶ時の案内文',
   'deckpick.cards': '選べるカード',
   'deckpick.confirm': '決定ボタン',
-  'deckpick.cancel': 'やめる／選ばないボタン',
+  'deckpick.cancel': 'やめる／選ばない／戻るボタン',
 } as const;
 export type RunWidgetName = keyof typeof RUN_WIDGET_INFO;
 
@@ -37,16 +38,26 @@ export const WIDGET_INFO = {
   'title.bg': '背景（theme.backgrounds の画面ごとの絵）',
   'title.name': 'ゲームのタイトル',
   'title.sub': 'サブタイトル',
+  'title.continue': 'つづきから（中断データが無い間は押せない）',
   'title.portrait': '最初の主人公の顔',
   'title.intro': '主人公の紹介',
   'title.start': '「はじめから」ボタンの文字',
   'sound.toggle': '音のオン・オフ',
   'menu.button': '☰ メニューのボタン（on="tap: openMenu"。rules.json → ui.menu が切ってあれば隠れる）',
   'codex.button': '図鑑のボタン（on="tap: openCodex"。rules.json → ui.codex で切ってあれば隠れる）',
+  'originselect.title': '出自選択の見出し。文字は text の originselect.title',
+  'originselect.art': '選んでいる出自の絵',
+  'originselect.name': '出自の名前と肩書',
+  'originselect.info': '出自の紹介と、最初にもらえるレリックの説明（全員に共通のものは出さない）',
+  'originselect.relics': '出自でもらえるレリックを、アイコン・名前・効果の行で並べる（originselect.info の代わりに使う。全員に共通のものは出さない）',
+  'originselect.list': '出自の一覧（タップで選ぶ。折り返して並ぶ）',
   'charselect.title': '主人公選択の見出し',
   'charselect.art': '選んでいる主人公の絵',
   'charselect.name': '名前と肩書',
   'charselect.info': '紹介と初期ステータス',
+  'charselect.intro': '主人公の紹介文だけ（charselect.info を分けて置きたい時）。文の中で改行すると段落に分かれるので、セリフを分けて見せられる',
+  'charselect.stats': '初期ステータスのタイル（HP・エネルギー・所持金・初期デッキの枚数）',
+  'charselect.relics': '最初のレリックを、アイコン・名前・効果の行で並べる',
   'charselect.list': '主人公の一覧（タップで選ぶ）',
   'charselect.ascension': 'アセンション（難易度）の選択。◀▶で切り替え、そのレベルの内容を表示。rules.json → ascension が無ければ隠れる',
   'player.face': '主人公の顔（表情が変わる）',
@@ -55,6 +66,10 @@ export const WIDGET_INFO = {
   'player.hpBlock': 'HPとブロックのゲージ（戦闘）',
   'player.statuses': '主人公の状態アイコン',
   'player.orbs': 'オーブの枠（左から発動。数字は通常効果の値。タップで説明。枠が0の主人公では空）',
+  'player.relicUses': '戦闘中に使えるレリック（relics の use。残りの回数を印で表示。高さが40以上なら名前も出る。タップで確認を開く）',
+  'relicUse.info': '使えるレリックの確認の中身（名前・残りの回数・説明。show="relicUse" の重ね表示に置く）',
+  'relicUse.options': '使えるレリックの、選べる効果の一覧（use.options。タップで選び、relicUse.use で使う。無ければ空）',
+  'relicUse.use': '使えるレリックを使うボタン（on="tap: useRelic"。使えない時は押せない）',
   'run.floor': '階層',
   'run.gold': '所持金',
   'run.relics': 'レリックの一覧',
@@ -70,6 +85,7 @@ export const WIDGET_INFO = {
   'pile.draw': '山札ボタン',
   'pile.discard': '捨て札ボタン',
   'pile.exhaust': '廃棄ボタン',
+  'pile.hand': '手札の一覧ボタン（手札をカードの一覧で見る）',
   'pile.title': '山札・捨て札一覧の見出し',
   'pile.cards': '山札・捨て札のカード一覧',
   'choice.prompt': 'カード選択の案内文',
@@ -90,19 +106,28 @@ export const WIDGET_INFO = {
   'result.portrait': '結果画面の顔',
   'result.title': '勝敗',
   'result.stats': '記録',
+  'result.score': 'スコアとシード',
+  'result.tap': '一枚絵を見せている間の「タップで結果へ」の文字（show="endingArt" と一緒に使う）',
+  'result.servant': '結果画面の主人公（顔・見出し・名前・クラス role）。見出しは text の result.servant',
+  'result.origin': '結果画面の出自（絵・見出し・名前）。見出しは text の result.d.origin。出自が無ければ空',
+  'result.details': '細かい結果（到達・戦闘・持ち物の表）',
+  'charselect.seed': 'シード指定ボタンの文字',
+  'history.list': 'これまでの冒険の記録（タイトルの「記録」）',
   ...RUN_WIDGET_INFO,
 } as const;
 export type WidgetName = keyof typeof WIDGET_INFO;
 export const WIDGET_NAMES = Object.keys(WIDGET_INFO) as WidgetName[];
 
 export const ACTION_INFO = {
-  newRun: '新しい冒険（主人公が2人以上なら選択画面へ）',
+  newRun: '新しい冒険（出自があれば出自の選択へ、主人公が2人以上なら主人公の選択へ）',
+  pickOrigin: '選んだ出自で主人公の選択へ進む（主人公が1人ならそのまま出発）',
   startRun: '選んだ主人公で冒険を始める',
   continueRun: '保存した冒険の続き',
   abandonRun: '保存を消す',
   toTitle: 'タイトルへ',
   open: '重ね表示を開く（open → ID）',
   close: '重ね表示を閉じる（close → ID）',
+  openIf: 'フラグが立っていれば重ね表示を開き、後ろの操作はしない（openIf(hasSave) → ID / tap: newRun で、中断データがある時だけ確認を挟む）',
   showPile: '山を表示（showPile(draw|discard|exhaust)）',
   endTurn: 'ターン終了',
   confirmChoice: 'カード選択を決定',
@@ -120,7 +145,12 @@ export const ACTION_INFO = {
   usePotion: 'メニューで選んだポーションを使う',
   discardPotion: 'メニューで選んだポーションを捨てる',
   closePotion: 'ポーションのメニューを閉じる',
+  useRelic: '確認中の使えるレリックを使う',
+  closeRelicUse: '使えるレリックの確認を閉じる',
   closeRelicChoice: 'ボスのレリックのシートを閉じる（あとで選ぶ）',
+  setSeed: '次の冒険のシードを入力する（空ならランダム）',
+  clearHistory: '冒険の記録を消す',
+  showResult: '結果画面で、一枚絵の上に結果を出す',
 } as const;
 export const RUN_ACTIONS = ['shopTab', 'shopBuy', 'shopCancel', 'shopRemoval', 'confirmDeckChoice', 'cancelDeckChoice', 'usePotion', 'discardPotion', 'closePotion', 'closeRelicChoice'] as const;
 export type RunActionName = typeof RUN_ACTIONS[number];

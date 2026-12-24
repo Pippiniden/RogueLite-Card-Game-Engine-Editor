@@ -364,3 +364,13 @@ dialog.modal h2 { font-size: 17px; margin-bottom: 12px; }
 .box > .btn, .box > .badge, .box > .btnrow { align-self: flex-start; }
 .page > .list-tools { border: 0; padding: 0; }
 .pv .btn:not(.primary) { background: #262a35; border-color: #3a3f4d; color: #ece4d2; }
+
+/* CSV export dialog */
+dialog.modal:has(.csv-dlg) { max-width: min(860px, 94vw); }
+.csv-dlg { display: flex; flex-direction: column; gap: 10px; max-height: 68vh; overflow: auto; }
+.csv-top { gap: 12px; align-items: flex-end; }
+.csv-set { border: 1px solid var(--line2); border-radius: 8px; padding: 6px 10px 10px; }
+.csv-set legend { font-size: 12px; font-weight: 600; padding: 0 4px; }
+.csv-set .btnrow { margin-bottom: 6px; }
+.csv-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; }
+.csv-count { margin: 0; }

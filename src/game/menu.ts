@@ -1,12 +1,13 @@
 import type { App } from './app.ts';
-import type { CardDef, CodexTab } from '../engine/types.ts';
+import type { CardDef, CodexTab, PotionDef, RelicDef } from '../engine/types.ts';
+import type { Content } from '../engine/content.ts';
 import { storageKey } from '../engine/content.ts';
-import { glossary } from '../engine/describe.ts';
+import { glossary, statusText } from '../engine/describe.ts';
 import { potionText } from '../engine/run-effects.ts';
 import { ascensionLevels } from '../engine/ascension.ts';
-import { renderCard } from './cards.ts';
+import { renderCard, cardFullText } from './cards.ts';
 import { assetUrl, img } from './assets.ts';
-import { esc } from './widgets.ts';
+import { esc, moveRows } from './widgets.ts';
 import { settings, saveSettings, uiRules } from './settings.ts';
 
 /* ===== The ☰ menu (settings) and the codex (図鑑).
@@ -19,6 +20,38 @@ const emptySeen = (): Seen => ({ cards: {}, relics: {}, potions: {}, enemies: {}
 const TYPE_ORDER = ['attack', 'skill', 'power', 'status', 'curse'];
 const RARITY_ORDER = ['starter', 'common', 'uncommon', 'rare', 'special'];
 const RELIC_ORDER = ['starter', 'common', 'uncommon', 'rare', 'boss', 'shop', 'special'];
+
+/** What the codex lists: only things a playable character can meet. Cards, relics and potions that
+    belong only to locked characters (their pools, their starting relics, the tokens only they make) are left out. */
+export function codexFilter(c: Content) {
+  const chars = [...c.characters.values()].filter(ch => !ch.locked);
+  const pools = new Set(chars.flatMap(ch => ch.cardPools));
+  const starters = new Set(chars.flatMap(ch => ch.relics));
+  const inPools = (ps?: string[]) => !ps?.length || ps.some(p => pools.has(p));
+  const relic = (d: RelicDef) => d.codex !== false && inPools(d.pools) && (d.rarity !== 'starter' || starters.has(d.id) || !!d.pools?.length);
+  const potion = (d: PotionDef) => d.codex !== false && inPools(d.pools);
+  // a card with no pool (a token such as "knife") is listed only when something listed can make it
+  const sources = JSON.stringify([
+    ...[...c.cards.values()].filter(d => d.pools?.length && inPools(d.pools)),
+    ...[...c.relics.values()].filter(relic), ...[...c.potions.values()].filter(potion),
+    ...c.events.values(), ...chars,
+  ]);
+  const card = (d: CardDef) => d.codex !== false && (d.pools?.length ? inPools(d.pools)
+    : d.type === 'status' || d.type === 'curse' || madeBy(d, sources));
+  return { card, relic, potion };
+}
+
+/** whether this JSON names the card: by id, or by one of its tags (e.g. discover with "tag") */
+function madeBy(d: CardDef, json: string) {
+  return json.includes(`"${d.id}"`) || (d.tags ?? []).some(t => json.includes(`"tag":"${t}"`));
+}
+
+/** pools a card is listed under in the codex: its own, else those of the listed pooled cards that make it ([''] = none) */
+function codexPools(listed: CardDef[], d: CardDef): string[] {
+  if (d.pools?.length) return d.pools;
+  const from = [...new Set(listed.filter(x => x.pools?.length && madeBy(d, JSON.stringify(x))).flatMap(x => x.pools!))];
+  return from.length ? from : [''];
+}
 
 export class SysUi {
   private app: App;
@@ -230,12 +263,14 @@ export class SysUi {
 
   private cardsTab(box: HTMLElement, body: HTMLElement) {
     const c = this.app.content;
-    const all = [...c.cards.values()].filter(d => d.codex !== false);
+    const all = [...c.cards.values()].filter(codexFilter(c).card);
+    const poolMap = new Map(all.map(d => [d.id, codexPools(all, d)]));
+    const poolsOf = (d: CardDef) => poolMap.get(d.id) ?? [''];
     // pool chips: the playable characters' pools first, then the rest
     const order: string[] = [];
     for (const ch of c.characters.values()) for (const p of ch.cardPools) if (!order.includes(p)) order.push(p);
-    for (const d of all) for (const p of d.pools?.length ? d.pools : ['']) if (!order.includes(p)) order.push(p);
-    const pools = order.filter(p => all.some(d => (d.pools?.length ? d.pools : ['']).includes(p)));
+    for (const d of all) for (const p of poolsOf(d)) if (!order.includes(p)) order.push(p);
+    const pools = order.filter(p => all.some(d => poolsOf(d).includes(p)));
     if (this.pool && !pools.includes(this.pool)) this.pool = '';
 
     const bar = document.createElement('div'); bar.className = 'codex-filter';
@@ -256,9 +291,9 @@ export class SysUi {
     }
     if (bar.childElementCount) box.insertBefore(bar, body);
 
-    const list = all.filter(d => !this.pool || (d.pools?.length ? d.pools : ['']).includes(this.pool))
+    const list = all.filter(d => !this.pool || poolsOf(d).includes(this.pool))
       .sort((x, y) => poolIdx(x) - poolIdx(y) || TYPE_ORDER.indexOf(x.type) - TYPE_ORDER.indexOf(y.type) || RARITY_ORDER.indexOf(x.rarity) - RARITY_ORDER.indexOf(y.rarity) || x.name.localeCompare(y.name, 'ja'));
-    function poolIdx(d: CardDef) { const p = d.pools?.[0] ?? ''; const i = order.indexOf(p); return i < 0 ? 999 : i; }
+    function poolIdx(d: CardDef) { const i = order.indexOf(poolsOf(d)[0]); return i < 0 ? 999 : i; }
     this.count(body, 'cards', list.map(d => d.id));
     const grid = document.createElement('div'); grid.className = 'codex-grid card-grid';
     for (const d of list) {
@@ -284,23 +319,37 @@ export class SysUi {
       w.appendChild(renderCard(c, { uid: -1, id: d.id, up }));
       const cap = document.createElement('figcaption');
       cap.textContent = up ? this.t('codex.upgraded', '強化後') : this.t('codex.base', '強化前');
-      w.appendChild(cap);
+      w.append(cap, cardFullText(c, { uid: -1, id: d.id, up }));
       return w;
     };
     pair.appendChild(one(false));
     if (d.upgrade) pair.appendChild(one(true));
+    // the card's picture, large; tap for the whole picture
+    const art = document.createElement('button');
+    art.type = 'button'; art.className = 'codex-art';
+    art.setAttribute('aria-label', this.t('codex.artZoom', '絵を大きく見る'));
+    art.appendChild(img(c, d.art, d.name));
+    art.addEventListener('click', () => { this.app.sound.se('click'); this.artView(d); });
     const meta = document.createElement('p'); meta.className = 'codex-meta';
     meta.textContent = [c.text.cardTypes[d.type] ?? d.type, c.text.rarities[d.rarity] ?? d.rarity, ...(d.pools ?? []).map(p => this.poolName(p))].join(' · ');
     const ul = document.createElement('ul'); ul.className = 'info-list';
     ul.innerHTML = glossary(c, d).map(x => `<li><div><b>${esc(x.name)}</b><p>${esc(x.desc)}</p></div></li>`).join('');
-    body.append(pair, meta, ul);
+    body.append(pair, art, meta, ul);
+    this.sub(box);
+  }
+
+  /** the card's picture alone, as large as the screen allows */
+  private artView(d: CardDef) {
+    const { box, body } = this.panel('codex-artview', d.name);
+    body.appendChild(img(this.app.content, d.art, d.name));
     this.sub(box);
   }
 
   private iconTab(body: HTMLElement, tab: 'relics' | 'potions') {
     const c = this.app.content;
     const order = tab === 'relics' ? RELIC_ORDER : RARITY_ORDER;
-    const defs = [...(tab === 'relics' ? c.relics.values() : c.potions.values())].filter(d => d.codex !== false)
+    const f = codexFilter(c);
+    const defs = (tab === 'relics' ? [...c.relics.values()].filter(f.relic) : [...c.potions.values()].filter(f.potion))
       .sort((x, y) => order.indexOf(x.rarity) - order.indexOf(y.rarity) || x.name.localeCompare(y.name, 'ja'));
     this.count(body, tab, defs.map(d => d.id));
     const ul = document.createElement('ul'); ul.className = 'codex-list';
@@ -327,7 +376,11 @@ export class SysUi {
     const rank = new Map<string, number>();
     for (const e of c.encounters.values()) {
       const r = e.pool === 'boss' ? 2 : e.pool === 'elite' ? 1 : 0;
-      for (const id of e.enemies) rank.set(id, Math.min(rank.get(id) ?? 9, r));
+      for (const id of e.enemies) {
+        // followers (a starting status flagged "minion") do not count as elites / bosses, whether placed or summoned
+        if (r > 0 && Object.keys(c.enemies.get(id)?.statuses ?? {}).some(s => c.statuses.get(s)?.flags?.includes('minion'))) continue;
+        rank.set(id, Math.min(rank.get(id) ?? 9, r));
+      }
     }
     const defs = [...c.enemies.values()].filter(d => d.codex !== false)
       .sort((x, y) => (rank.get(x.id) ?? 9) - (rank.get(y.id) ?? 9) || x.hp[0] - y.hp[0] || x.name.localeCompare(y.name, 'ja'));
@@ -361,13 +414,14 @@ export class SysUi {
     const hp = document.createElement('p'); hp.className = 'info-hp';
     hp.textContent = this.t('codex.hp', 'HP {min}〜{max}', { min: d.hp[0], max: d.hp[1] }).replace(/(\d+)〜\1$/, '$1');
     const ul = document.createElement('ul'); ul.className = 'info-list';
-    ul.innerHTML = Object.values(d.moves).map(m => `<li><img src="${assetUrl(c, `intent.${m.intent.split('_')[0]}`, m.intent)}" alt=""><div><b>${esc(m.name)}</b><p>${esc(c.text.intents[m.intent] ?? m.intent)}</p></div></li>`).join('');
+    ul.innerHTML = moveRows(c, d);
     const sts = Object.entries(d.statuses ?? {}).filter(([s]) => !c.statuses.get(s)?.flags?.includes('hidden'));
     body.append(pic, hp);
     if (sts.length) {
-      const p = document.createElement('p'); p.className = 'codex-meta';
-      p.textContent = this.t('codex.startStatuses', '最初から: {list}', { list: sts.map(([s, v]) => `${c.statuses.get(s)?.name ?? s} ${v}`).join('、') });
-      body.appendChild(p);
+      const h = document.createElement('h4'); h.textContent = this.t('codex.traits', '能力');
+      const l = document.createElement('ul'); l.className = 'info-list';
+      l.innerHTML = sts.map(([s, v]) => { const st = c.statuses.get(s); return `<li><img src="${assetUrl(c, st?.icon, st?.name)}" alt=""><div><b>${esc(st?.name ?? s)} ${v}</b><p>${esc(statusText(c, s, v))}</p></div></li>`; }).join('');
+      body.append(h, l);
     }
     const h = document.createElement('h4'); h.textContent = this.t('codex.moves', '行動');
     body.append(h, ul);

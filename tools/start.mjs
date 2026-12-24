@@ -1,6 +1,7 @@
 // 開発サーバーをまとめて起動する：必要なら npm install → サーバー起動 → ブラウザで開く
 //   node tools/start.mjs           ゲームを開く
 //   node tools/start.mjs editor    エディターを開く
+//   node tools/start.mjs cards     開発者用のカード一覧を開く
 // すでにサーバーが動いていれば、新しく立てずにブラウザだけ開く。
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +11,7 @@ import { PROJECT_ID_PATH, projectId } from './project-id.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url));
 process.chdir(root);
 
-const page = process.argv[2] === 'editor' ? 'editor.html' : '';
+const page = { editor: 'editor.html', cards: 'cards.html' }[process.argv[2]] ?? '';
 const FIRST_PORT = 5173;
 
 function fail(message) {
