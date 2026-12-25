@@ -8,6 +8,7 @@ import { collectionSection } from './collection.ts';
 import { KINDS } from './schemas.ts';
 import { rulesSection, themeSection, audioSection, assetsSection, textsSection, layoutSection, vfxSection, pluginsSection, packsSection, issuesSection } from './sections.ts';
 import { playtest, playtestMenu } from './playtest.ts';
+import { csvDialog } from './csv-export.ts';
 
 /* ===== RogueLite Card Game Engine & Editor — the editor shell ===== */
 
@@ -38,6 +39,7 @@ function header(): HTMLElement {
       button('開く…', openMenu, 'sm'),
       button(p.source.kind === 'folder' ? 'フォルダに保存' : '保存…', () => void save(), 'sm', { title: 'Ctrl+S' }),
       button('zipで書き出し', () => void exportZip(), 'sm'),
+      button('CSV…', () => void csvDialog((LIST_KINDS as readonly string[]).includes(ed.section) ? ed.section as ListKind : 'cards'), 'sm', { title: 'カード・レリックなどを CSV に書き出す' }),
       button('▶ プレイテスト', async () => { await modal('プレイテスト', playtestMenu(), [['閉じる', null]]); }, 'primary sm')));
 }
 

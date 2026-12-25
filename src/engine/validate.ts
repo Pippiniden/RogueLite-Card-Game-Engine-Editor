@@ -11,8 +11,8 @@ import { WIDGET_NAMES, ACTION_NAMES, SCREEN_IDS, SKIN_PARTS } from '../game/regi
 
 export interface Issue { sev: 'error' | 'warn'; kind: string; id: string; msg: string }
 
-const EVENTS = ['battleStart', 'battleEnd', 'turnStart', 'turnEnd', 'cardPlayed', 'cardDrawn', 'cardExhausted', 'cardDiscarded', 'shuffle', 'attacked', 'attackDealt', 'damaged', 'blockGained', 'debuffApplied', 'statusGained', 'death', 'potionUsed', 'orbChanneled', 'orbEvoked'];
-const STATS = ['attackDealt', 'attackTaken', 'blockGained', 'hpLoss', 'drawPerTurn', 'energyPerTurn', 'healReceived'];
+const EVENTS = ['battleStart', 'battleEnd', 'turnStart', 'turnEnd', 'cardPlayed', 'cardDrawn', 'cardExhausted', 'cardDiscarded', 'shuffle', 'attacked', 'attackDealt', 'damaged', 'blockGained', 'debuffApplied', 'statusGained', 'death', 'potionUsed', 'orbChanneled', 'orbEvoked', 'cardRetained', 'turnDrawn'];
+const STATS = ['attackDealt', 'attackTaken', 'blockGained', 'hpLoss', 'drawPerTurn', 'energyPerTurn', 'healReceived', 'randomTarget'];
 const TARGETS = ['target', 'self', 'allEnemies', 'randomEnemy', 'allAllies', 'all'];
 
 export function validateContent(c: Content, extra: { widgets?: string[]; actions?: string[] } = {}): Issue[] {
@@ -38,7 +38,9 @@ export function validateContent(c: Content, extra: { widgets?: string[]; actions
         if (spec.type === 'relic' && !c.relics.has(String(v))) err(kind, id, `${at}: レリック「${v}」がありません`);
         if (spec.type === 'potion' && !c.potions.has(String(v))) err(kind, id, `${at}: ポーション「${v}」がありません`);
         if (spec.type === 'orb' && !c.orbs.has(String(v))) err(kind, id, `${at}: オーブ「${v}」がありません`);
+        if (spec.type === 'enemy' && !c.enemies.has(String(v))) err(kind, id, `${at}: 敵「${v}」がありません`);
         if (spec.type === 'encounter' && !c.encounters.has(String(v))) err(kind, id, `${at}: 遭遇「${v}」がありません`);
+        if (spec.type === 'event' && !c.events.has(String(v))) err(kind, id, `${at}: イベント「${v}」がありません`);
         if (spec.type === 'page' && pages && !pages.includes(String(v))) err(kind, id, `${at}: ページ「${v}」がありません`);
         if (spec.type === 'effects') effects(kind, id, `${at}.${k}`, v as Effect[]);
       }
@@ -51,6 +53,7 @@ export function validateContent(c: Content, extra: { widgets?: string[]; actions
   const triggers = (kind: string, id: string, list: Trigger[] | undefined) => (list || []).forEach((t, i) => {
     if (!EVENTS.includes(t.on)) err(kind, id, `トリガー${i + 1}: イベント「${t.on}」はありません`);
     if (t.if?.orb && !c.orbs.has(t.if.orb)) err(kind, id, `トリガー${i + 1}: オーブ「${t.if.orb}」がありません`);
+    if (t.if?.status && !c.statuses.has(t.if.status)) err(kind, id, `トリガー${i + 1}: 状態「${t.if.status}」がありません`);
     if (t.when) { const m = checkExpr(t.when); if (m) err(kind, id, `トリガー${i + 1} の条件: ${m}`); }
     effects(kind, id, `トリガー${i + 1}`, t.effects);
   });
@@ -64,12 +67,28 @@ export function validateContent(c: Content, extra: { widgets?: string[]; actions
     effects('cards', d.id, '効果', d.effects);
     effects('cards', d.id, '強化後の効果', d.upgrade?.effects);
     triggers('cards', d.id, d.handTriggers);
+    (d.handTriggers ?? []).forEach((t, i) => { if (t.on !== 'turnEnd') err('cards', d.id, `手札にある間のトリガー${i + 1}: いまは turnEnd だけが働きます`); });
+    modifiers('cards', d.id, d.handModifiers);
+    modifiers('cards', d.id, d.upgrade?.handModifiers);
     if (d.playIf) { const m = checkExpr(d.playIf); if (m) err('cards', d.id, `使用条件: ${m}`); }
     if (!d.pools?.length && !['special', 'starter'].includes(d.rarity)) warn('cards', d.id, 'どの報酬プールにも入っていないので報酬に出ません');
     asset('cards', d.id, d.art);
   }
-  for (const d of c.statuses.values()) { triggers('statuses', d.id, d.triggers); modifiers('statuses', d.id, d.modifiers); asset('statuses', d.id, d.icon); }
-  for (const d of c.relics.values()) { triggers('relics', d.id, d.triggers); modifiers('relics', d.id, d.modifiers); asset('relics', d.id, d.icon); runEffects('relics', d.id, '拾った時', d.onPickup); }
+  for (const d of c.statuses.values()) {
+    triggers('statuses', d.id, d.triggers); modifiers('statuses', d.id, d.modifiers); asset('statuses', d.id, d.icon);
+    if (d.max !== undefined) { const m = checkExpr(d.max); if (m) err('statuses', d.id, `上限: ${m}`); }
+  }
+  for (const d of c.relics.values()) { triggers('relics', d.id, d.triggers); modifiers('relics', d.id, d.modifiers); asset('relics', d.id, d.icon); runEffects('relics', d.id, '拾った時', d.onPickup); runEffects('relics', d.id, '戦闘に勝った時', d.onBattleWon);
+    if (d.use) {
+      effects('relics', d.id, '使った時', d.use.effects);
+      d.use.options?.forEach((o, i) => { if (o.icon) asset('relics', d.id, o.icon); effects('relics', d.id, `使った時の選択肢${i + 1}`, o.effects); if (!o.label) err('relics', d.id, `使った時の選択肢${i + 1}に名前がありません`); });
+      if (!d.use.effects.length && !d.use.options?.length) warn('relics', d.id, '使っても何も起きません（効果も選択肢も空です）');
+      if (!(d.use.charges >= 1)) err('relics', d.id, '使える回数は1以上にしてください');
+      if (d.use.when) { const m = checkExpr(d.use.when); if (m) err('relics', d.id, `使える条件: ${m}`); }
+      d.use.stages?.forEach(k => asset('relics', d.id, k));
+      if (d.use.stages?.length && d.use.stages.length !== d.use.charges) warn('relics', d.id, `回数ごとの絵が${d.use.stages.length}枚ですが、使える回数は${d.use.charges}です（足りない分は印で出ません）`);
+    }
+  }
   for (const ev of c.events.values()) {
     const pages = Object.keys(ev.pages ?? {});
     if (!ev.pages?.start) { err('events', ev.id, '最初のページ「start」がありません'); continue; }
@@ -111,9 +130,27 @@ export function validateContent(c: Content, extra: { widgets?: string[]; actions
   for (const p of ['normal', 'elite', 'boss']) if (![...c.encounters.values()].some(e => e.pool === p)) err('encounters', p, `「${p}」の遭遇が1つもありません`);
   // acts: every act needs its own normal / elite / boss encounters (encounters without "acts" count for every act)
   const acts = Math.max(1, c.rules.acts?.length ?? 1);
-  for (let a = 1; a <= acts; a++) for (const p of ['normal', 'elite', 'boss']) {
-    if (![...c.encounters.values()].some(e => e.pool === p && (!e.acts?.length || e.acts.includes(a)))) (p === 'boss' ? err : warn)('encounters', `act${a}`, `第${a}幕に「${p}」の遭遇がありません${p === 'boss' ? '' : '（他の幕の遭遇を使います）'}`);
+  const NODE_TYPES = ['battle', 'elite', 'rest', 'treasure', 'shop', 'event'];
+  for (let a = 1; a <= acts; a++) {
+    const def = c.rules.acts?.[a - 1];
+    const layout = (def?.map?.layout ?? []).map(it => typeof it === 'string' ? { type: it, encounter: undefined } : it);
+    for (const p of ['normal', 'elite', 'boss']) {
+      // a fixed map only needs the fights it has that do not name their encounter
+      if (layout.length && p !== 'boss' && !layout.some(n => n.type === (p === 'normal' ? 'battle' : p) && !n.encounter) && !(p === 'normal' && layout.some(n => n.type === 'event'))) continue;
+      if (![...c.encounters.values()].some(e => e.pool === p && (!e.acts?.length || e.acts.includes(a)))) (p === 'boss' ? err : warn)('encounters', `act${a}`, `第${a}幕に「${p}」の遭遇がありません${p === 'boss' ? '' : '（他の幕の遭遇を使います）'}`);
+    }
+    layout.forEach((n, i) => {
+      if (!NODE_TYPES.includes(n.type)) err('rules', `act${a}`, `決まった地図の${i + 1}番目: マスの種類「${n.type}」は使えません`);
+      if (n.encounter && !c.encounters.has(n.encounter)) err('rules', `act${a}`, `決まった地図の${i + 1}番目: 遭遇「${n.encounter}」がありません`);
+    });
+    if (def?.prologues !== undefined && !(Array.isArray(def.prologues) && def.prologues.every(p => Array.isArray(p) && p.length && p.every(l => typeof l === 'string' && l.trim())))) err('rules', `act${a}`, '始まりの語り（prologues）は「文の配列」の配列で書きます（空の文や空の候補は使えません）');
+    if (def?.when) { const m = checkExpr(def.when); if (m) err('rules', `act${a}`, `進める条件: ${m}`); }
   }
+  const keys = c.rules.keys;
+  if (keys?.elite && !c.relics.has(keys.elite.relic)) err('rules', 'keys', `エリートが持つ鍵のレリック「${keys.elite.relic}」がありません`);
+  keys?.elite?.buffs?.forEach(b => Object.keys(b).forEach(s => { if (!c.statuses.has(s)) err('rules', 'keys', `鍵を持つエリートの強化「${s}」は状態にありません`); }));
+  if (keys?.treasure && !c.relics.has(keys.treasure)) err('rules', 'keys', `宝箱の鍵のレリック「${keys.treasure}」がありません`);
+  for (const r of c.rules.rest?.actions ?? []) if (r.when) { const m = checkExpr(r.when); if (m) err('rules', r.id, `休憩の行動の条件: ${m}`); }
   for (const e of c.encounters.values()) e.acts?.forEach(a => { if (a < 1 || a > acts) warn('encounters', e.id, `第${a}幕はルールにありません（幕は ${acts} つ）`); });
   for (const e of c.events.values()) e.acts?.forEach(a => { if (a < 1 || a > acts) warn('events', e.id, `第${a}幕はルールにありません（幕は ${acts} つ）`); });
   if (acts > 1 && ![...c.relics.values()].some(r => r.rarity === 'boss')) warn('relics', '-', 'ボスのレリックが1つもないので、幕の間の報酬にレリックが出ません');
@@ -137,10 +174,19 @@ export function validateContent(c: Content, extra: { widgets?: string[]; actions
   const channels = [...c.cards.values()].some(d => JSON.stringify(d).includes('"op":"channel"'));
   if (channels && ![...c.characters.values()].some(ch => (ch.orbSlots ?? 0) > 0) && ![...c.cards.values(), ...c.relics.values()].some(d => JSON.stringify(d).includes('"op":"orbSlots"'))) warn('orbs', '-', 'オーブを生成するカードがありますが、オーブの枠を持つ主人公がいません（主人公の「オーブの枠」）');
   if (!c.characters.size) err('characters', '-', '主人公が1人もいません');
+  for (const d of c.origins.values()) {
+    d.relics?.forEach(id => { if (!c.relics.has(id)) err('origins', d.id, `レリック「${id}」がありません`); });
+    d.chars?.forEach(id => { if (!c.characters.has(id)) err('origins', d.id, `主人公「${id}」がありません`); });
+    asset('origins', d.id, d.art);
+    if (!d.locked && ![...c.characters.values()].some(ch => !ch.locked && (!d.chars?.length || d.chars.includes(ch.id)))) warn('origins', d.id, '組める主人公がいないので選べません');
+  }
   for (const d of c.characters.values()) {
     d.deck.forEach(id => { if (!c.cards.has(id)) err('characters', d.id, `初期デッキのカード「${id}」がありません`); });
     d.relics.forEach(id => { if (!c.relics.has(id)) err('characters', d.id, `レリック「${id}」がありません`); });
     Object.values(d.portrait).forEach(k => asset('characters', d.id, k));
+    asset('characters', d.id, d.selectArt);
+    if (d.endingArt) asset('characters', d.id, d.endingArt);
+    asset('characters', d.id, d.listArt);
     if (!d.portrait.normal) warn('characters', d.id, '顔グラフィック normal がありません');
     if (!d.cardPools.length) warn('characters', d.id, 'カードプールが空なので報酬にカードが出ません');
     else if (![...c.cards.values()].some(x => x.pools?.some(p => d.cardPools.includes(p)))) err('characters', d.id, `カードプール「${d.cardPools.join(', ')}」のカードがありません`);
@@ -159,7 +205,7 @@ export function validateContent(c: Content, extra: { widgets?: string[]; actions
   doc.errors.forEach(e => err('layout', '-', e));
   const screens = doc.items.filter(i => i.kind === 'screen').map(i => (i as { s: Parameters<typeof lintScreen>[0] }).s);
   const w = c.rules.map.weights;
-  const used: Record<string, boolean> = { CHARSELECT: false, SHOP: (w.shop ?? 0) > 0 || (c.rules.unknown?.shop ?? 0) > 0, EVENT: (w.event ?? 0) > 0 };
+  const used: Record<string, boolean> = { CHARSELECT: false, ORIGINSELECT: [...c.origins.values()].some(o => !o.locked), SHOP: (w.shop ?? 0) > 0 || (c.rules.unknown?.shop ?? 0) > 0, EVENT: (w.event ?? 0) > 0 };
   for (const id of SCREEN_IDS) if (!screens.some(s => s.id === id) && used[id] !== false) err('layout', id, `画面 ${id} がありません`);
   if ((w.event ?? 0) > 0 && !c.events.size && (c.rules.unknown?.event ?? 1) > 0) warn('events', '-', '「？」マスが出ますがイベントが1つもありません（戦闘になります）');
   const widgets = new Set([...WIDGET_NAMES, ...(extra.widgets ?? [])]);

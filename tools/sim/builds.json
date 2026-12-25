@@ -1,0 +1,11 @@
+{
+  "_doc": "ビルド計画（docs/sim-design.md §4）。キャラID → ビルドの一覧。core = ビルドの中核（1枚取ったらそのビルドに寄せる）、support = あると強い脇役。bot=… build=auto|<ビルドID>|none で使う",
+  "thief": [
+    {
+      "id": "poison",
+      "name": "毒（見本）",
+      "core": ["poison_blade", "venom_dose", "catalyst", "toxic_mist"],
+      "support": ["festering_cut", "envenom", "leg_sweep", "brace", "backstep"]
+    }
+  ]
+}

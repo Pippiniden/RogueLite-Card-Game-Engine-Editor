@@ -1,0 +1,29 @@
+body { margin: 0; background: #0b0c11; color: #e9e6df; font-family: system-ui, "Yu Gothic UI", sans-serif; font-size: 14px; }
+
+#bar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 10px 16px; background: #171a22; border-bottom: 1px solid #333949; }
+#bar label { display: flex; align-items: center; gap: 6px; }
+#bar select, #bar input[type="search"], #bar button { font: inherit; color: inherit; background: #0b0c11; border: 1px solid #454c60; border-radius: 6px; padding: 4px 8px; }
+#bar button { cursor: pointer; }
+#bar .total { margin-left: auto; color: #9aa0b0; }
+
+#list { display: block; padding: 0 16px 40px; --w: 180px; }
+#list h2 { margin: 28px 0 4px; font-size: 20px; border-left: 6px solid var(--who, #888); padding-left: 10px; }
+#list h3 { margin: 16px 0 8px; font-size: 14px; color: #b9bfce; font-weight: 600; }
+#list .sum { color: #9aa0b0; margin: 0; padding-left: 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.item { margin: 0; display: flex; flex-direction: column; gap: 4px; break-inside: avoid; }
+.faces { display: flex; gap: 6px; }
+.faces .card { width: var(--w); flex: none; }
+.item figcaption { width: 0; min-width: 100%; font-size: 11px; color: #9aa0b0; overflow-wrap: anywhere; }
+.item figcaption b { color: #e8c46a; font-weight: 700; margin-right: 6px; }
+.item .full { width: 0; min-width: 100%; font-size: 12px; line-height: 1.5; }
+.item .full .ln { display: block; }
+.item .full b { font-weight: 700; }
+
+@media print {
+  #bar { display: none; }
+  body, #stage, #list { background: #fff !important; color: #000 !important; }
+  .card { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  #list h2, #list h3 { break-after: avoid; color: #000; }
+  .item figcaption, #list .sum { color: #444; }
+}

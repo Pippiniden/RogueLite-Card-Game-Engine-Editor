@@ -1,7 +1,7 @@
 {
   "name": "roguelite-card-game-engine-editor",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -10,7 +10,17 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "check": "node --experimental-strip-types --no-warnings tools/check-pack.ts",
-    "sim": "node --experimental-strip-types --no-warnings tools/simulate.ts",
+    "sim": "node --experimental-strip-types --no-warnings tools/sim/cli.ts",
+    "sim:ab": "node --experimental-strip-types --no-warnings tools/sim/ab.ts",
+    "sim:ideas": "node --experimental-strip-types --no-warnings tools/sim/ideas.ts",
+    "sim:enc": "node --experimental-strip-types --no-warnings tools/sim/encounter.ts",
+    "sim:ask": "node --experimental-strip-types --no-warnings tools/sim/ask.ts",
+    "sim:relics": "node --experimental-strip-types --no-warnings tools/sim/relics.ts",
+    "sim:tier": "node --experimental-strip-types --no-warnings tools/sim/tier.ts",
+    "sim:cards": "node --experimental-strip-types --no-warnings tools/sim/cards.ts",
+    "sim:pairs": "node --experimental-strip-types --no-warnings tools/sim/pairs.ts",
+    "sim:decks": "node --experimental-strip-types --no-warnings tools/sim/decks.ts",
+    "sim:train": "node --experimental-strip-types --no-warnings tools/sim/train.ts",
     "test": "node --experimental-strip-types --no-warnings tools/test-mechanics.ts",
     "art": "node tools/gen-placeholder-art.mjs",
     "docs": "node --experimental-strip-types --no-warnings tools/gen-reference.ts"

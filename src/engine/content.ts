@@ -1,5 +1,5 @@
 import type {
-  CardDef, StatusDef, RelicDef, EnemyDef, EncounterDef, CharacterDef, EventDef, PotionDef, OrbDef, Rules, VfxPresets, Theme, TextTable, AudioDef,
+  CardDef, StatusDef, RelicDef, EnemyDef, EncounterDef, CharacterDef, OriginDef, EventDef, PotionDef, OrbDef, Rules, VfxPresets, Theme, TextTable, AudioDef,
   PackManifest, ContentKind, CardInst,
 } from './types.ts';
 
@@ -17,6 +17,8 @@ export interface Content {
   enemies: Map<string, EnemyDef>;
   encounters: Map<string, EncounterDef>;
   characters: Map<string, CharacterDef>;
+  /** picked before the character (OriginDef); empty = no such screen */
+  origins: Map<string, OriginDef>;
   events: Map<string, EventDef>;
   potions: Map<string, PotionDef>;
   orbs: Map<string, OrbDef>;
@@ -35,7 +37,7 @@ export interface Content {
   assets: Map<string, string>;
 }
 
-const LIST_KINDS = ['cards', 'statuses', 'relics', 'enemies', 'encounters', 'characters', 'events', 'potions', 'orbs'] as const;
+const LIST_KINDS = ['cards', 'statuses', 'relics', 'enemies', 'encounters', 'characters', 'origins', 'events', 'potions', 'orbs'] as const;
 const OBJ_KINDS = ['rules', 'vfx', 'theme', 'text', 'audio'] as const;
 
 export type ReadText = (path: string) => Promise<string>;
@@ -56,19 +58,33 @@ export async function loadContent(root: string, read: ReadText, only?: string[])
   const idx = JSON.parse(await read(`${root}/index.json`)) as { id?: string; packs: string[] };
   const c: Content = {
     gameId: idx.id || 'rlce', packs: [], cards: new Map(), statuses: new Map(), relics: new Map(), enemies: new Map(),
-    encounters: new Map(), characters: new Map(), events: new Map(), potions: new Map(), orbs: new Map(), styles: [],
+    encounters: new Map(), characters: new Map(), origins: new Map(), events: new Map(), potions: new Map(), orbs: new Map(), styles: [],
     rules: {} as Rules, vfx: {}, theme: {} as Theme,
     text: { ui: {}, keywords: {}, effects: {}, intents: {}, nodes: {}, cardTypes: {}, rarities: {} },
     audio: { se: {}, bgm: {} }, plugins: [], layout: '', assets: new Map(),
   };
-  for (const packId of only?.length ? only : idx.packs) {
+  // every file is asked for at once (one after another, a phone waits one round trip per file); they are merged in pack order below
+  const packs = await Promise.all((only?.length ? only : idx.packs).map(async packId => {
     const dir = `${root}/${packId}`;
-    const man = JSON.parse(await read(`${dir}/pack.json`)) as PackManifest;
+    return { packId, dir, man: JSON.parse(await read(`${dir}/pack.json`)) as PackManifest };
+  }));
+  const asked = new Map<string, Promise<string>>();
+  for (const { dir, man } of packs) {
+    const files = [...[...LIST_KINDS, ...OBJ_KINDS].flatMap(k => man.files[k as ContentKind] ?? []), ...man.styles ?? [], man.layout, man.assets];
+    for (const file of files) {
+      if (!file) continue;
+      const text = read(`${dir}/${file}`);
+      text.catch(() => undefined); // reported where it is used
+      asked.set(`${dir}/${file}`, text);
+    }
+  }
+  const get = (path: string) => asked.get(path) ?? read(path);
+  for (const { packId, dir, man } of packs) {
     c.packs.push(man);
     for (const kind of [...LIST_KINDS, ...OBJ_KINDS] as ContentKind[]) {
       const f = man.files[kind]; if (!f) continue;
       for (const file of Array.isArray(f) ? f : [f]) {
-        const data = JSON.parse(await read(`${dir}/${file}`));
+        const data = JSON.parse(await get(`${dir}/${file}`));
         if ((LIST_KINDS as readonly string[]).includes(kind)) {
           const map = c[kind as typeof LIST_KINDS[number]] as Map<string, { id: string }>;
           for (const item of data as ({ id: string; $patch?: boolean })[]) {
@@ -81,10 +97,10 @@ export async function loadContent(root: string, read: ReadText, only?: string[])
       }
     }
     for (const p of man.plugins ?? []) c.plugins.push(`${dir}/${p}`);
-    for (const p of man.styles ?? []) c.styles.push({ pack: packId, path: `${dir}/${p}`, text: await read(`${dir}/${p}`) });
-    if (man.layout) c.layout = await read(`${dir}/${man.layout}`);
+    for (const p of man.styles ?? []) c.styles.push({ pack: packId, path: `${dir}/${p}`, text: await get(`${dir}/${p}`) });
+    if (man.layout) c.layout = await get(`${dir}/${man.layout}`);
     if (man.assets) {
-      const m = JSON.parse(await read(`${dir}/${man.assets}`)) as Record<string, string>;
+      const m = JSON.parse(await get(`${dir}/${man.assets}`)) as Record<string, string>;
       const base = man.assets.includes('/') ? man.assets.slice(0, man.assets.lastIndexOf('/') + 1) : '';
       for (const [k, v] of Object.entries(m)) if (!k.startsWith('$')) c.assets.set(k, /^(https?:|data:)/.test(v) ? v : `${dir}/${base}${v}`);
     }
@@ -97,12 +113,32 @@ export async function loadContent(root: string, read: ReadText, only?: string[])
   return c;
 }
 
-/** the effective definition of a card instance (upgrade applied) */
-export function cardView(c: Content, inst: Pick<CardInst, 'id' | 'up'>): CardDef {
+/** the effective definition of a card instance (upgrade and enchantment applied) */
+export function cardView(c: Content, inst: Pick<CardInst, 'id' | 'up'> & { ench?: string; kw?: string[] }): CardDef {
+  const v = cardViewBase(c, inst);
+  // keywords given during combat (addKeyword)
+  if (!inst.kw?.length) return v;
+  return { ...v, keywords: [...new Set([...(v.keywords ?? []), ...inst.kw])] };
+}
+function cardViewBase(c: Content, inst: Pick<CardInst, 'id' | 'up'> & { ench?: string }): CardDef {
   const d = c.cards.get(inst.id);
   if (!d) return { id: inst.id, name: `?${inst.id}`, type: 'status', rarity: 'special', cost: null, target: 'none', effects: [] };
-  if (!inst.up || !d.upgrade) return d;
-  const u = d.upgrade;
-  return { ...d, ...u, name: u.name ?? d.name + '+', effects: u.effects ?? d.effects, keywords: u.keywords ?? d.keywords };
+  let v = d;
+  if (inst.up && d.upgrade) {
+    const u = d.upgrade;
+    v = { ...d, ...u, name: u.name ?? d.name + '+', effects: u.effects ?? d.effects, keywords: u.keywords ?? d.keywords };
+  }
+  const E = inst.ench ? c.rules.enchantments?.[inst.ench] : undefined;
+  if (!E) return v;
+  const kw = [...new Set([...(v.keywords ?? []).filter(k => !E.removeKeywords?.includes(k)), ...(E.keywords ?? [])])];
+  return {
+    ...v,
+    cost: typeof v.cost === 'number' && E.cost ? Math.max(0, v.cost + E.cost) : v.cost,
+    effects: [...(E.before ?? []), ...v.effects, ...(E.effects ?? [])],
+    keywords: kw,
+    enchId: inst.ench,
+    // a hand-written text keeps describing the card's own effects; the added ones get generated lines around it
+    ...(v.text && (E.before?.length || E.effects?.length) ? { enchBefore: E.before?.length ?? 0, enchAfter: E.effects?.length ?? 0 } : {}),
+  };
 }
 export const canUpgrade = (c: Content, inst: CardInst) => !inst.up && !!c.cards.get(inst.id)?.upgrade;

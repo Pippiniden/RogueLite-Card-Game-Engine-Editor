@@ -15,8 +15,9 @@ export type ParamType =
   | 'enum'       // one of options
   | 'status' | 'card' | 'cardOrSelf'
   | 'target'
-  | 'relic' | 'encounter' | 'page' | 'potion'   // run effects: relic id, encounter id, event page id, potion id
+  | 'relic' | 'encounter' | 'page' | 'potion' | 'event'   // run effects: relic id, encounter id, event page id, potion id, event id
   | 'orb'        // orb id
+  | 'enemy'      // enemy id
   | 'effects';   // nested effect list
 
 export interface ParamSpec {
@@ -68,6 +69,7 @@ export interface EffectOp {
 const PILES: [string, string][] = [['hand', '手札'], ['draw', '山札'], ['discard', '捨て札'], ['exhaust', '廃棄']];
 const SELECT: [string, string][] = [['choose', 'プレイヤーが選ぶ'], ['random', 'ランダム'], ['top', '上から'], ['all', 'すべて']];
 const ORB_WHICH: [string, string][] = [['first', 'いちばん古い（左端）から'], ['last', 'いちばん新しい（右端）から'], ['random', 'ランダム'], ['all', 'すべて']];
+const KEYWORD_FILTER: [string, string][] = [['', 'どれでも'], ['retain', '保留'], ['exhaust', '廃棄'], ['ethereal', 'エセリアル'], ['innate', '天賦']];
 const CARD_TYPES: [string, string][] =[['', 'どれでも'], ['attack', 'アタック'], ['skill', 'スキル'], ['power', 'パワー'], ['status', '状態異常'], ['curse', '呪い']];
 
 export const num = (e: Effect, k: string, ctx: EffectCtx, d = 0) => Math.floor(evalNum(e[k] as never, ctx.vars, d));
@@ -196,12 +198,14 @@ export const EFFECTS: Record<string, EffectOp> = {
       select: { type: 'enum', default: 'choose', label: '選び方', options: SELECT },
       count: { type: 'num', default: 1, label: '枚数' },
       filter: { type: 'enum', default: '', label: '種類', options: CARD_TYPES },
+      tag: { type: 'string', label: 'タグ', help: 'このタグを持つカードだけ（空ならどれでも）' },
       prompt: { type: 'string', label: '選ぶときの案内文', help: '空なら自動' },
+      optional: { type: 'bool', label: '選ばなくてもよい', help: 'プレイヤーが選ぶ時、少なく選んだり選ばずに進んだりできる（空なら、手札以外から手札に加える時だけ選ばなくてよい。捨てる・廃棄など払う側の効果では付けない）' },
     },
     defaultTo: null,
     *run(cb, ctx, e) {
       const from = String(e.from ?? 'hand'), to = String(e.dest ?? 'exhaust');
-      const cards = yield* cb.pickCards(ctx, { pile: from, select: String(e.select ?? 'choose'), count: num(e, 'count', ctx, 1), filter: String(e.filter ?? ''), prompt: String(e.prompt ?? '') || cb.text(`choice.move.${to}`) });
+      const cards = yield* cb.pickCards(ctx, { pile: from, select: String(e.select ?? 'choose'), count: num(e, 'count', ctx, 1), filter: String(e.filter ?? ''), tag: String(e.tag ?? ''), optional: typeof e.optional === 'boolean' ? e.optional : to === 'hand' && from !== 'hand', prompt: String(e.prompt ?? '') || cb.text(`choice.move.${to}`) });
       cb.moveCards(cards, from, to);
     },
   },
@@ -211,10 +215,11 @@ export const EFFECTS: Record<string, EffectOp> = {
       pile: { type: 'enum', default: 'hand', label: '場所', options: [...PILES.slice(0, 3), ['all', 'すべての山']] },
       select: { type: 'enum', default: 'choose', label: '選び方', options: SELECT },
       count: { type: 'num', default: 1, label: '枚数' },
+      optional: { type: 'bool', default: true, label: '選ばなくてもよい', help: 'プレイヤーが選ぶ時、少なく選んだり選ばずに進んだりできる' },
     },
     defaultTo: null,
     *run(cb, ctx, e) {
-      const cards = yield* cb.pickCards(ctx, { pile: String(e.pile ?? 'hand'), select: String(e.select ?? 'choose'), count: num(e, 'count', ctx, 1), filter: 'upgradable', prompt: cb.text('choice.upgrade') });
+      const cards = yield* cb.pickCards(ctx, { pile: String(e.pile ?? 'hand'), select: String(e.select ?? 'choose'), count: num(e, 'count', ctx, 1), filter: 'upgradable', optional: e.optional !== false, prompt: cb.text('choice.upgrade') });
       for (const c of cards) c.up = true;
     },
   },
@@ -227,11 +232,13 @@ export const EFFECTS: Record<string, EffectOp> = {
       duration: { type: 'enum', default: 'combat', label: '期間', options: [['turn', 'このターン'], ['combat', 'この戦闘中']] },
       select: { type: 'enum', default: 'choose', label: '選び方（手札から選ぶ時）', options: SELECT },
       count: { type: 'num', default: 1, label: '枚数（手札から選ぶ時）' },
+      optional: { type: 'bool', label: '選ばなくてもよい', help: '手札から選ぶ時、少なく選んだり選ばずに進んだりできる（空なら、コストを下げる時だけ選ばなくてよい）' },
     },
     defaultTo: null,
     *run(cb, ctx, e) {
       let cards: CardInst[] = [];
-      if (e.which === 'hand') cards = yield* cb.pickCards(ctx, { pile: 'hand', select: String(e.select ?? 'choose'), count: num(e, 'count', ctx, 1), filter: 'costed', prompt: cb.text('choice.cost') });
+      const lowers = e.mode === 'set' || (e.mode ?? 'add') === 'add' && typeof e.value === 'number' && e.value < 0;
+      if (e.which === 'hand') cards = yield* cb.pickCards(ctx, { pile: 'hand', select: String(e.select ?? 'choose'), count: num(e, 'count', ctx, 1), filter: 'costed', optional: typeof e.optional === 'boolean' ? e.optional : lowers, prompt: cb.text('choice.cost') });
       else if (e.which === 'handAll') cards = [...cb.hand];
       else if (ctx.card) cards = [ctx.card];
       for (const c of cards) cb.changeCost(c, String(e.mode ?? 'add'), num(e, 'value', ctx), e.duration === 'turn' ? 'turn' : 'combat');
@@ -245,6 +252,74 @@ export const EFFECTS: Record<string, EffectOp> = {
       if (!ctx.card) return;
       const k = String(e.name); const v = (ctx.card.vars ??= {});
       v[k] = (v[k] ?? ctx.cardDef?.vars?.[k] ?? 0) + num(e, 'add', ctx);
+    },
+  },
+  playCard: {
+    label: '手札のカードを使う（コストなし）', group: 'cards',
+    params: {
+      select: { type: 'enum', default: 'choose', label: '選び方', options: SELECT },
+      count: { type: 'num', default: 1, label: '枚数' },
+      filter: { type: 'enum', default: '', label: '種類', options: CARD_TYPES },
+      keyword: { type: 'enum', default: '', label: 'キーワードで絞る', options: KEYWORD_FILTER },
+      tag: { type: 'string', label: 'タグ', help: 'このタグを持つカードだけ（空ならどれでも）' },
+      optional: { type: 'bool', default: true, label: '選ばなくてもよい', help: 'プレイヤーが選ぶ時、少なく選んだり選ばずに進んだりできる' },
+    },
+    defaultTo: null,
+    text: '手札のカードを{count}枚コストなしで使う',
+    *run(cb, ctx, e) {
+      const cards = yield* cb.pickCards(ctx, {
+        pile: 'hand', select: String(e.select ?? 'choose'), count: num(e, 'count', ctx, 1), filter: String(e.filter ?? ''),
+        tag: String(e.tag ?? ''), keyword: String(e.keyword ?? ''), pred: c => cb.view(c).cost !== null, optional: e.optional !== false, prompt: cb.text('choice.play'),
+      });
+      // one after another; the card chosen as the target is reused while it lives (a random enemy otherwise)
+      const target = ctx.target?.side === 'enemy' ? ctx.target : undefined;
+      for (const c of cards) { if (cb.over) return; yield* cb.playFree(c, target, !!ctx.canAsk); }
+    },
+  },
+  addKeyword: {
+    label: 'カードにキーワードを付ける（この戦闘中）', group: 'cards',
+    params: {
+      keyword: { type: 'enum', required: true, default: 'retain', label: 'キーワード', options: KEYWORD_FILTER.slice(1) },
+      which: { type: 'enum', default: 'hand', label: 'どのカード', options: [['this', 'このカード'], ['hand', '手札から選ぶ'], ['handAll', '手札すべて']] },
+      select: { type: 'enum', default: 'choose', label: '選び方（手札から選ぶ時）', options: SELECT },
+      count: { type: 'num', default: 1, label: '枚数（手札から選ぶ時）' },
+      optional: { type: 'bool', default: true, label: '選ばなくてもよい', help: '手札から選ぶ時、少なく選んだり選ばずに進んだりできる' },
+      prompt: { type: 'string', label: '選ぶときの案内文', help: '空なら「（キーワード）を付けるカードを選ぶ」' },
+    },
+    defaultTo: null,
+    *run(cb, ctx, e) {
+      const k = String(e.keyword ?? 'retain');
+      const prompt = String(e.prompt ?? '') || cb.text('choice.keyword').replace('{keyword}', cb.content.text.keywords[k]?.name ?? k);
+      let cards: CardInst[] = [];
+      if (e.which === 'this') cards = ctx.card ? [ctx.card] : [];
+      else if (e.which === 'handAll') cards = cb.hand.filter(c => c !== ctx.card);
+      else cards = yield* cb.pickCards(ctx, { pile: 'hand', select: String(e.select ?? 'choose'), count: num(e, 'count', ctx, 1), filter: '', pred: c => !cb.view(c).keywords?.includes(k), optional: e.optional !== false, prompt });
+      for (const c of cards) if (!c.kw?.includes(k)) c.kw = [...(c.kw ?? []), k];
+    },
+  },
+  discover: {
+    label: '候補から1枚選んで加える', group: 'cards',
+    params: {
+      tag: { type: 'string', required: true, label: '候補のタグ', help: 'このタグを持つカードから選ぶ' },
+      options: { type: 'num', default: 3, label: '候補の数' },
+      pile: { type: 'enum', default: 'hand', label: '加える先', options: [['hand', '手札'], ['drawTop', '山札の一番上'], ['discard', '捨て札']] },
+      upgraded: { type: 'bool', default: false, label: '強化済み' },
+      free: { type: 'bool', default: false, label: 'このターンはコスト0' },
+    },
+    defaultTo: null,
+    text: '候補{options}枚から1枚選んで手札に加える',
+    *run(cb, ctx, e) {
+      const tag = String(e.tag ?? '');
+      const ids = [...cb.content.cards.values()].filter(d => d.tags?.includes(tag)).map(d => d.id);
+      const shown = cb.rng.shuffle(ids).slice(0, Math.max(1, num(e, 'options', ctx, 3))).map(id => cb.makeCard(id, !!e.upgraded));
+      if (!shown.length) return;
+      const picked: CardInst[] = ctx.canAsk && shown.length > 1 ? yield { prompt: cb.text('choice.discover'), cards: shown, min: 1, max: 1 } : [cb.rng.pick(shown)];
+      const c = picked[0]; if (!c) return;
+      if (e.free) c.costTurn = 0;
+      const pile = String(e.pile ?? 'hand');
+      if (pile === 'hand' && cb.hand.length < cb.content.rules.maxHand) cb.hand.push(c);
+      else if (pile === 'drawTop') cb.drawPile.push(c);
+      else cb.discard.push(c);
     },
   },
   replayCard: {
@@ -361,6 +436,19 @@ export const EFFECTS: Record<string, EffectOp> = {
     run(cb, ctx, e) { for (const o of cb.pickOrbs(String(e.which ?? 'first'), num(e, 'count', ctx, 1), e.orb ? String(e.orb) : '', ctx)) cb.removeOrb(o); },
   },
 
+  /* ----- enemies ----- */
+  summon: {
+    label: '敵を呼び出す', group: 'flow',
+    params: {
+      enemy: { type: 'enemy', required: true, label: '敵' },
+      count: { type: 'num', default: 1, label: '数' },
+      max: { type: 'num', default: 0, label: '同じ敵の上限', help: '生きている同じ敵がこの数になったら呼ばない（0 = 上限なし）' },
+    },
+    defaultTo: null,
+    text: '敵を{count}体呼び出す',
+    run(cb, ctx, e) { cb.summon(String(e.enemy), num(e, 'count', ctx, 1), num(e, 'max', ctx, 0), ctx.source.side === 'enemy' ? ctx.source : undefined); },
+  },
+
   /* ----- flow ----- */
   repeat: {
     label: '繰り返す', group: 'flow',
@@ -369,6 +457,19 @@ export const EFFECTS: Record<string, EffectOp> = {
     *run(cb, ctx, e) {
       const n = num(e, 'times', ctx);
       for (let i = 0; i < n && !cb.over; i++) yield* cb.runEffects((e.effects as Effect[]) || [], { ...ctx, vars: { ...ctx.vars, i } }, ctx.cardDef);
+    },
+  },
+  forEach: {
+    label: '一人ずつ', group: 'flow',
+    params: { effects: { type: 'effects', label: '一人ずつ行う効果', help: '中の効果では target がその一人になる（例: 回数を target.poison にすると、敵ごとにその敵の毒の数だけ当たる）' }, to: { type: 'target', label: '対象' } },
+    defaultTo: 'allEnemies',
+    text: '1体ずつ: {effects}',
+    *run(cb, ctx, e, who) {
+      // the card is not passed on, so "target" inside means this one combatant even on an all-enemies card
+      for (const t of who) {
+        if (cb.over) return;
+        if (t.alive) yield* cb.runEffects((e.effects as Effect[]) || [], { ...ctx, target: t });
+      }
     },
   },
   if: {

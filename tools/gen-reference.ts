@@ -49,24 +49,25 @@ const opTables = (reg: Record<string, OpLike>, groups: Record<string, string>, w
   }
 };
 opTables(EFFECTS, EFFECT_GROUPS, true);
-p('`*` は必須。型の意味: num=数値か式 / int=整数 / bool=真偽 / string=文字 / cond=条件式 / enum=選択肢 / status=状態ID / card=カードID / cardOrSelf=カードIDか `$self` / target=受け手 / relic=レリックID / encounter=遭遇ID / page=イベントのページ / effects=効果の入れ子', '');
+p('`*` は必須。型の意味: num=数値か式 / int=整数 / bool=真偽 / string=文字 / cond=条件式 / enum=選択肢 / status=状態ID / card=カードID / cardOrSelf=カードIDか `$self` / target=受け手 / relic=レリックID / encounter=遭遇ID / page=イベントのページ / event=イベントID / effects=効果の入れ子', '');
 optTable('受け手（to）', Object.entries(TARGET_LABELS) as Opt[]);
 
 /* ----- run effects ----- */
-p('## 冒険の効果（イベント・レリックを拾った時）', '',
-  'イベントの選択肢の `effects` と、レリックの `onPickup` に並べる部品です。戦闘の外で、デッキ・HP・ゴールド・レリックを変えます。', '',
+p('## 冒険の効果（イベント・レリックを拾った時・戦闘に勝った時）', '',
+  'イベントの選択肢の `effects` と、レリックの `onPickup`（拾った時）・`onBattleWon`（戦闘に勝った時。報酬画面の前に働き、式で `elite` / `boss` が使える）に並べる部品です。戦闘の外で、デッキ・HP・ゴールド・レリックを変えます。', '',
   '```json', '{ "label": "{bet}ゴールド賭ける", "enableIf": "gold >= bet", "effects": [', '  { "op": "loseGold", "amount": "bet" },', '  { "op": "chance", "percent": 45, "then": [{ "op": "gainGold", "amount": "prize" }, { "op": "goto", "page": "win" }], "else": [{ "op": "goto", "page": "lose" }] }', '] }', '```', '',
-  '- 式で使える変数: `gold` `hp` `maxHp` `hpPct` `floor`（今の階、1始まり）`deck` `deck.<種類>` `deck.upgradable` `relics` `relic.<ID>`（持っていれば1）`removals`（ショップで削除した回数）と、イベントの `vars`。',
+  '- 式で使える変数: `gold` `hp` `maxHp` `hpPct` `floor`（今の階、1始まり）`deck` `deck.<種類>` `deck.upgradable` `relics` `relics.losable`（ランダムな loseRelic で失いうる数。初期と「失わない」レリックを除く）`relic.<ID>`（持っていれば1）`removals`（ショップで削除した回数）`counter.<名前>`（setCounter / addCounter の数）`battleStatus.<状態ID>`（gainBattleStatus の量）と、イベントの `vars`。',
   '- カードを選ばせる効果（取り除く・強化・変化・複製・見せて選ばせる）は画面で選ぶまで待ち、残りの効果はそのあとに続きます。', '');
 opTables(RUN_EFFECTS as unknown as Record<string, OpLike>, RUN_GROUPS, false);
 
 /* ----- triggers & modifiers ----- */
 p('## トリガー（triggers）', '', '状態・レリック・カード（手札にある間 `handTriggers`）に付けます。', '',
   '```json', '{ "on": "attacked", "by": "self", "when": "amount > 0", "if": { "cardType": "attack" }, "effects": [ { "op": "damage", "amount": "stacks", "kind": "raw", "to": "target" } ] }', '```', '',
-  '- `when`: 条件式（成り立つ時だけ）。`if`: `cardType` / `cardTypeNot` / `every`（N回に1回）/ `turn`（Nターン目）/ `orb`（生成・発動したオーブの種類）', '- 状態のトリガーでは `stacks` が自分の量、`"status": "$self"` が自分の状態IDを指します。', '');
+  '- `when`: 条件式（成り立つ時だけ）。`if`: `cardType` / `cardTypeNot` / `every`（N回に1回）/ `turn`（Nターン目）/ `orb`（生成・発動したオーブの種類）/ `status`（増えた・与えた状態の種類。statusGained・debuffApplied で使う）', '- 状態のトリガーでは `stacks` が自分の量、`"status": "$self"` が自分の状態IDを指します。', '- レリックの `use`（`effects` / `charges` / `per` / `when` / `stages`）は、戦闘中にプレイヤーが押して使う効果です。トリガーではなく、ここの効果をそのまま並べます（カードを選ぶ効果も画面で選べます）。', '- トリガーの効果はふつうプレイヤーに選ばせず自動で決まります（カードを選ぶ効果はランダム、占術は呪い・状態異常だけ捨てる）。ただし主人公自身の状態・レリック・オーブの `turnStart` だけは、カードを引く前にプレイヤーに選ばせます（レリックで毎ターン占術 など）。', '');
 optTable('いつ（on）', EVENTS);
 optTable('誰に起きた時（by）', BY);
-p('## 数値補正（modifiers）', '', '```json', '{ "stat": "attackDealt", "op": "mul", "value": 0.75, "when": "" }', '```', '');
+p('## 数値補正（modifiers）', '', '状態・レリック・カード（手札にある間 `handModifiers`）に付けます。', '', '```json', '{ "stat": "attackDealt", "op": "mul", "value": 0.75, "when": "" }', '```', '',
+  '- カードの `tags`（自由な目印の配列）は、式で `hand.tag.<タグ>`（手札の枚数）・`card.tag.<タグ>` と読め、`moveCards` の `tag` で絞れます。', '- 敵の `tags`（自由な目印の配列）に `boss` などを入れると、vfx.json の `enemy.death.<タグ>` があればその演出で倒れます（敵ごとの `vfx.death` が先、無ければ共通の `enemy.death`）。', '- 状態の `max` は量の上限（式も可）です。', '');
 optTable('補正する数値（stat）', STATS);
 optTable('演算（op）', MOD_OPS);
 optTable('状態の旗（flags）', FLAGS);

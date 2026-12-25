@@ -208,12 +208,12 @@
 /* ================ マップ ================ */
 
 /* ── マップのノード ─────────
-   丸いノード。種類で .n-battle .n-elite .n-rest .n-treasure .n-shop .n-event .n-boss、進める所は .reach、通った所は .visited、今いる所は .current。
+   四角いアイコンのノード。種類で .n-battle .n-elite .n-rest .n-treasure .n-shop .n-event .n-boss、進める所は .reach、通った所は .visited、今いる所は .current。
 */
 .map-node {
-  /* border: 2px solid #4a4434; */
-  /* background: #1b1d25; */
-  /* .reach では → border-color: var(--c-parchment); */
+  /* filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); */
+  /* :disabled img では → filter: grayscale(.75) brightness(.8); */
+  /* .current では → box-shadow: 0 0 0 3px var(--c-ember); */
 }
 
 /* ── マップの道 ─────────

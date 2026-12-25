@@ -8,6 +8,7 @@ import { makeShop, startEvent, givePotion } from '../engine/run-effects.ts';
 import { Rng } from '../engine/rng.ts';
 import { parseLayoutText } from './layout.ts';
 import { App } from './app.ts';
+import { installLookSwitcher } from './look-switcher.ts';
 import { installDevPanel } from './dev.ts';
 import { installSkins } from './skins.ts';
 import { registerFx } from './vfx.ts';
@@ -15,9 +16,13 @@ import { registerWidget, type Widget } from './widgets.ts';
 import { registerAction, type Action } from './actions.ts';
 import { beginBattle } from './battle.ts';
 import type { ScreenId } from './registry-names.ts';
+import { installErrorReporter } from './error-report.ts';
+import { installTapFx } from './tap-fx.ts';
+import { playSplash, endLoading } from './splash.ts';
+import { openingPrologue, playPrologue } from './prologue.ts';
 
 /* Boot: load packs (fetched at run time, so swapping JSON/images needs no rebuild), plugins and theme,
-   read the layout (or a pasted override), fit the 390×844 stage to the screen, open the title.
+   read the layout (or a pasted override), open the title (App.fit scales the stage to the window).
 
    Embedded mode (#embed): the editor's play test sends the files it is editing with postMessage
    instead of the game fetching them, so unsaved edits can be played at once. */
@@ -33,6 +38,7 @@ export interface PlayStart {
 interface LoadMsg { type: 'rlce:load'; files: Record<string, string>; urls: Record<string, string>; start?: PlayStart }
 
 const embedded = location.hash.includes('embed') || new URLSearchParams(location.search).has('embed');
+installErrorReporter();
 
 function waitForFiles(): Promise<LoadMsg> {
   return new Promise(resolve => {
@@ -45,7 +51,26 @@ function waitForFiles(): Promise<LoadMsg> {
   });
 }
 
+/** true when the site has been updated since this script was built: the page is then loaded again */
+async function reloadIfOutdated(): Promise<boolean> {
+  if (!import.meta.env.PROD) return false;
+  try {
+    const r = await fetch('version.json', { cache: 'no-store' });
+    const id = r.ok ? String((await r.json()).id) : '';
+    const url = new URL(location.href);
+    // ?v= makes the browser fetch the page again; if that was already tried, start anyway
+    if (!id || id === __BUILD_ID__ || url.searchParams.get('v') === id) return false;
+    url.searchParams.set('v', id);
+    location.replace(url);
+    return true;
+  } catch { return false; } // offline etc.: play with what there is
+}
+
 async function boot() {
+  if (!embedded && await reloadIfOutdated()) return;
+  // published site only: keeps the pack files on the device (public/sw.js)
+  if (!embedded && import.meta.env.PROD) navigator.serviceWorker?.register('sw.js').catch(e => console.warn('sw.js:', e));
+  if (embedded) document.getElementById('boot')?.classList.remove('boot-hold');
   const stage = document.getElementById('stage')!;
   let msg: LoadMsg | null = null;
   let content: Content;
@@ -59,6 +84,8 @@ async function boot() {
     const only = new URLSearchParams(location.search).get('packs')?.split(',').map(x => x.trim()).filter(x => /^[\w-]+$/.test(x));
     content = await loadContent('packs', read, only);
   }
+  // author logo, notice … (rules.json → ui.splash) play while the rest starts up; then the loading screen
+  const intro = embedded ? Promise.resolve() : playSplash(content);
 
   // plugins
   const results = await loadPlugins(content, async path => {
@@ -85,6 +112,7 @@ async function boot() {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = content.theme.fonts.googleFonts; document.head.appendChild(l);
   }
   installSkins(content);
+  installTapFx(content);
   // pack stylesheets go after the built-in CSS (rules: docs/css-guide.md)
   document.querySelectorAll('style[data-pack-css]').forEach(e => e.remove());
   for (const st of content.styles) {
@@ -106,16 +134,18 @@ async function boot() {
   if (errors.length) console.warn('layout.qlayout:', errors);
 
   stage.style.width = layout.size.w + 'px';
-  stage.style.height = layout.size.h + 'px';
-  const fit = () => stage.style.setProperty('--s', String(Math.min(innerWidth / layout.size.w, innerHeight / layout.size.h)));
-  addEventListener('resize', fit); fit();
-
   const app = new App(content, layout, stage);
+  addEventListener('resize', () => { app.fit(); app.refresh(); });
   app.embedded = embedded;
   (window as unknown as { app: App }).app = app;
-  document.getElementById('boot')?.remove();
+  await intro;
+  const shownAt = performance.now();
   start(app, msg?.start);
+  const opening = embedded || new URLSearchParams(location.search).has('nosplash') ? null : openingPrologue(app);
+  await endLoading(content, shownAt);
+  opening?.();
   (window as unknown as { rlceStart: (s: PlayStart) => void }).rlceStart = s => start(app, s);
+  if (!embedded && (new URLSearchParams(location.search).has('look') || new URLSearchParams(location.search).has('dev'))) void installLookSwitcher(app);
   if (!embedded && (new URLSearchParams(location.search).has('dev') || location.hash === '#dev' || overridden)) installDevPanel(app, content.layout, overridden);
   if (embedded) parent.postMessage({ type: 'rlce:started', plugins: results }, '*');
 }
@@ -165,14 +195,17 @@ function start(app: App, s?: PlayStart) {
     const run = newRun(c, s.run.char, s.run.seed);
     if (s.run.act && s.run.act > 1) { startAct(c, run, s.run.act - 1); app.ui.actBanner = true; }
     s.run.potions?.forEach(id => { if (c.potions.has(id)) givePotion(run, id); });
-    app.run = run; app.go('MAP'); return;
+    app.run = run;
+    if (s.run.act) playPrologue(app);
+    app.go('MAP'); return;
   }
   app.go(s?.screen && app.layout.screens.has(s.screen) ? s.screen : 'TITLE');
 }
 
 boot().catch(e => {
+  document.getElementById('splash')?.remove();
   const b = document.getElementById('boot');
-  if (b) b.textContent = `起動できませんでした: ${(e as Error).message}`;
+  if (b) { b.classList.remove('boot-hold', 'boot-out'); b.classList.add('boot-error'); const sub = b.querySelector('.boot-sub'); (sub ?? b).textContent = `起動できませんでした: ${(e as Error).message}`; }
   console.error(e);
   if (embedded) parent.postMessage({ type: 'rlce:error', message: (e as Error).message }, '*');
 });

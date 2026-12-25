@@ -3,7 +3,9 @@ import type { Frame } from '../engine/combat.ts';
 import { startCombat, finishCombat } from '../engine/run.ts';
 import type { CombatEvent } from '../engine/types.ts';
 import { scaled } from './settings.ts';
+import { reportError } from './error-report.ts';
 import { recordWin } from './progress.ts';
+import { cardLabel, type BattleInput } from './playlog.ts';
 
 /* ===== Battle flow on screen: play the engine's frames with effects and sound, handle input ===== */
 
@@ -15,7 +17,16 @@ export function beginBattle(app: App) {
   app.combat = cb;
   app.view = cb.snapshot();
   app.go('BATTLE');
-  void playFrames(app, cb.start());
+  app.playlog.battleStart(app.run!);
+  const frames = cb.start();
+  app.playlog.battleDid(cb, null);
+  void playFrames(app, frames);
+}
+
+/** write an input to the play log and show what it did */
+function act(app: App, input: BattleInput, frames: Frame[], done = frames.length > 0) {
+  if (done) { app.playlog.battleDid(app.combat!, input, frames); if (input.k === 'endTurn') app.saveLog(); }
+  void playFrames(app, frames);
 }
 
 export const enemyEl = (app: App, uid: number) => app.screen?.root.querySelector<HTMLElement>(`.enemy[data-uid="${uid}"] .enemy-body`) ?? null;
@@ -24,17 +35,24 @@ const targetEl = (app: App, uid: number) => uid === 1 ? playerEl(app) : enemyEl(
 
 let chain: Promise<void> = Promise.resolve();
 export function playFrames(app: App, frames: Frame[]): Promise<void> {
-  chain = chain.then(() => run(app, frames));
+  // an error must not break the chain: a rejected chain would skip every later frame and leave input locked
+  chain = chain.then(() => run(app, frames)).catch(e => reportError(e, 'battle'));
   return chain;
 }
 
 async function run(app: App, frames: Frame[]) {
   app.ui.busy = true;
   app.refreshBinds('battle.endTurn', 'hand');
-  for (const f of frames) await playFrame(app, f);
-  app.ui.busy = false;
+  try {
+    for (const f of frames) {
+      try { await playFrame(app, f); }
+      catch (e) { reportError(e, 'battle frame'); app.view = f.view; } // skip the effect, keep the state
+    }
+  } finally {
+    app.ui.busy = false;
+  }
   if (app.view?.choice) app.ui.picked = new Set();
-  app.refresh();
+  try { app.refresh(); } catch (e) { reportError(e, 'battle refresh'); }
   if (app.combat?.over) await endBattle(app);
 }
 
@@ -52,9 +70,10 @@ async function playFrame(app: App, f: Frame) {
   app.refresh();
   let wait = 140;
   const defOf = (uid: number) => c.enemies.get(app.view?.enemies.find(e => e.uid === uid)?.def ?? '');
+  const tally = (uid: number, amount: number) => app.vfx.tally(`t${uid}`, targetEl(app, uid), amount, totalLabel(app), uid === 1);
   for (const ev of f.events) {
     switch (ev.t) {
-      case 'card': app.sound.se('cardPlay'); break;
+      case 'card': app.vfx.endTally(); app.sound.se('cardPlay'); break;
       case 'draw': app.sound.se('draw'); break;
       case 'shuffle': app.sound.se('shuffle'); break;
       case 'damage': {
@@ -62,17 +81,20 @@ async function playFrame(app: App, f: Frame) {
           if (ev.amount > 0) { app.vfx.play('player.hit', app.stage); app.setFace('hurt', 750); app.sound.se('playerHit'); }
           else if (ev.blocked > 0) { app.vfx.play('player.block', app.stage); app.sound.se('blocked'); }
           app.vfx.float(playerEl(app), ev.amount > 0 ? `-${ev.amount}` : app.t('fx.blocked'), ev.amount > 0 ? 'dmg' : 'blk');
+          tally(1, ev.amount);
         } else {
           const def = defOf(ev.target);
           app.vfx.play(def?.vfx?.hit ?? 'enemy.hit', enemyEl(app, ev.target));
           app.sound.se(def?.sfx?.hit ?? (ev.amount > 0 ? 'hit' : 'blocked'));
           app.vfx.float(enemyEl(app, ev.target), ev.amount > 0 ? String(ev.amount) : app.t('fx.blocked'), ev.amount > 0 ? 'dmg' : 'blk');
+          tally(ev.target, ev.amount);
         }
         wait = Math.max(wait, 360);
         break;
       }
       case 'loseHp':
         app.vfx.float(targetEl(app, ev.target), `-${ev.amount}`, 'poison');
+        tally(ev.target, ev.amount);
         if (ev.target === 1) app.setFace('hurt', 600);
         wait = Math.max(wait, 320);
         break;
@@ -103,14 +125,22 @@ async function playFrame(app: App, f: Frame) {
         wait = Math.max(wait, 260);
         break;
       }
+      case 'summon':
+        app.vfx.play(defOf(ev.target)?.vfx?.buff ?? 'enemy.buff', enemyEl(app, ev.target));
+        app.sound.se('buff');
+        wait = Math.max(wait, 420);
+        break;
       case 'death': {
         const def = defOf(ev.target);
-        app.vfx.play(def?.vfx?.death ?? 'enemy.death', enemyEl(app, ev.target)?.closest('.enemy') as HTMLElement);
+        // own preset first, then "enemy.death.<tag>" for the enemy's tags (e.g. boss), else the common one
+        const tagged = def?.vfx?.death ? undefined : def?.tags?.map(t => `enemy.death.${t}`).find(n => app.vfx.presets[n]);
+        app.vfx.play(def?.vfx?.death ?? tagged ?? 'enemy.death', enemyEl(app, ev.target)?.closest('.enemy') as HTMLElement);
         app.sound.se(def?.sfx?.death ?? 'death');
-        wait = Math.max(wait, 650);
+        wait = Math.max(wait, tagged ? 1400 : 650);
         break;
       }
       case 'turn':
+        app.vfx.endTally();
         app.banner(ev.side === 'enemy' ? app.t('battle.enemyTurn') : app.t('battle.turn', { n: ev.turn }), scaled(700));
         app.sound.se('turn');
         wait = Math.max(wait, ev.side === 'enemy' ? 600 : 450);
@@ -140,7 +170,16 @@ async function playFrame(app: App, f: Frame) {
   await sleep(wait);
 }
 
+/** "total 42 / 3 hits" under a target hit several times in a row */
+const totalLabel = (app: App) => (total: number, hits: number) => {
+  const ui = app.content.text.ui;
+  const name = ui['fx.total'] ? app.t('fx.total') : '合計';
+  const h = ui['fx.hits'] ? app.t('fx.hits', { n: hits }) : `${hits}ヒット`;
+  return `<small>${name}</small><b>${total}</b><small>${h}</small>`;
+};
+
 async function endBattle(app: App) {
+  app.vfx.endTally();
   const cb = app.combat!, run = app.run!;
   await sleep(500);
   finishCombat(app.content, run, cb);
@@ -187,14 +226,37 @@ export function playCard(app: App, uid: number, target?: number) {
   const el = app.screen?.root.querySelector<HTMLElement>(`[data-bind="hand"] .card[data-uid="${uid}"]`);
   if (el) flyAway(app, el);
   app.ui.selected = null;
-  void playFrames(app, cb.play(idx, target));
+  act(app, { k: 'play', uid, card: cardLabel(cb.hand[idx]), target }, cb.play(idx, target));
 }
 
 export function confirmChoice(app: App) {
   const cb = app.combat; if (!cb || !cb.choice || app.ui.busy) return;
   const picked = [...app.ui.picked];
   app.ui.picked = new Set();
-  void playFrames(app, cb.choose(picked));
+  const req = cb.choice, { prompt, cards } = req;
+  const frames = cb.choose(picked);
+  act(app, { k: 'choose', prompt, from: cards.map(cardLabel), uids: picked, picked: cards.filter(c => picked.includes(c.uid)).map(cardLabel) }, frames, cb.choice !== req); // an empty pick may show nothing, but it is still an input
+}
+
+/** relics the player can tap in battle (RelicDef.use), in relic order */
+export function usableRelics(app: App): string[] {
+  return (app.combat?.relics ?? app.run?.relics ?? []).filter(id => app.content.relics.get(id)?.use);
+}
+/** uses left of a usable relic: from the fight when there is one, else from the run */
+export function relicChargesOf(app: App, id: string): { left: number; max: number } {
+  const u = app.content.relics.get(id)?.use;
+  if (!u) return { left: 0, max: 0 };
+  if (app.combat) return app.combat.relicCharges(id) ?? { left: 0, max: u.charges };
+  const used = u.per === 'battle' ? 0 : app.run?.relicUses?.[id] ?? 0;
+  return { left: Math.max(0, u.charges - used), max: u.charges };
+}
+/** use a relic in battle (after the confirm panel) */
+export function useRelic(app: App, id: string, option?: number) {
+  const cb = app.combat; if (!cb || app.ui.busy || cb.choice) return;
+  if (!cb.canUseRelic(id)) { app.banner(app.t('relicUse.notNow'), 900); return; }
+  app.ui.selected = null;
+  app.sound.se('relic');
+  act(app, { k: 'relic', relic: id, ...(option === undefined ? {} : { option }) }, cb.useRelic(id, option));
 }
 
 /** drink a potion in battle; potions aimed at one enemy wait for an enemy tap when there are several */
@@ -210,7 +272,7 @@ export function drinkPotion(app: App, slot: number, target?: number) {
   app.ui.potionTarget = null;
   app.ui.banner = '';
   app.sound.se('potion');
-  void playFrames(app, cb.usePotion(slot, target));
+  act(app, { k: 'potion', slot, potion: d.id, target }, cb.usePotion(slot, target));
 }
 
 export function tapEnemy(app: App, uid: number) {
@@ -227,7 +289,7 @@ export function tapEnemy(app: App, uid: number) {
 export function endTurn(app: App) {
   const cb = app.combat; if (!cb || app.ui.busy || cb.choice) return;
   app.ui.selected = null;
-  void playFrames(app, cb.endTurn());
+  act(app, { k: 'endTurn' }, cb.endTurn());
 }
 
 function flyAway(app: App, el: HTMLElement) {
